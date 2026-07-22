@@ -100,12 +100,37 @@
             margin-right: 0.2cm;
             border-radius: 3px;
         }
+        .masthead {
+            text-align: center;
+            margin-bottom: 1cm;
+        }
+        .masthead img {
+            max-width: 70%;
+            height: auto;
+        }
+        .disclaimer {
+            font-size: 9pt;
+            color: #666;
+            font-style: italic;
+            text-align: center;
+            margin-bottom: 0.8cm;
+            padding-bottom: 0.5cm;
+            border-bottom: 1px solid #ddd;
+        }
     </style>
     {% endif %}
 </head>
 <body>
     <article>
         <header>
+            {% if masthead_image_path %}
+            <div class="masthead">
+                <img src="{{ masthead_image_path }}" alt="The Daily Princetonian Masthead">
+            </div>
+            {% endif %}
+            <div class="disclaimer">
+                {% if disclaimer_text %}{{ disclaimer_text }}{% else %}This issue was generated from the website of The Daily Princetonian on {{ generation_date }}. There may have been additional corrections or updates since this issue was generated. Please see the most updated version at dailyprincetonian.com.{% endif %}
+            </div>
             <h1>{{ item.headline }}</h1>
             {% if item.subhead %}
             <div class="subhead">{{ item.subhead }}</div>

@@ -1041,3 +1041,60 @@ awaiting Veridian spec confirmation.
 
 [2026-04-15 Wed] Richard implied, his communications with me, that
 checksums are superfluous.
+
+* Refactor: regex-based HTML manipulation → lxml.html
+
+** DONE [#B] Refactor regex-based HTML manipulation to lxml.html
+CLOSED: [2026-08-14 Fri]
+:PROPERTIES:
+:CUSTOM_ID: refactor/regex-to-lxml-html
+:ASSIGNEES: Claude Code, Cliff
+:SOURCE: adhoc
+:DISPOSITION: adopt
+:END:
+Cliff noticed, while reviewing the code, that ~html_transformer.py~ (and by
+the same logic ~filters.py~) reach into HTML fragments with regular
+expressions (~_replace_flourish_embeds~, ~parse_media_caption~,
+~clean_content~) rather than an actual parser. ~lxml~ is already a project
+dependency (METS/ALTO/MODS), so this is a straightforward swap to
+~lxml.html~ rather than adding BeautifulSoup.
+
+**** Analysis
+Added a shared ~transformers/html_fragment.py~ with ~parse_fragment~ /
+~serialize_fragment~ / ~replace_or_remove~ helpers, since fragments (e.g.
+CEO3 article content) have multiple sibling top-level nodes and leading
+text that lxml can't parse directly on its own -- these wrap/unwrap a
+throwaway ~<div>~ container.
+
+- ~filters.parse_media_caption~: now reads the first ~.//h5~ / ~.//h6~ via
+  ~text_content()~ instead of regex capture groups. Behavior change (not
+  covered by existing tests): nested markup inside a caption is now
+  stripped to plain text rather than preserved verbatim -- arguably a bug
+  fix, since the template interpolates captions as plain text with
+  autoescape on, so literal tags would previously have shown up escaped.
+- ~filters.clean_content~: parses the fragment and removes
+  ~script~/~iframe~/~noscript~ via ~drop_tree()~ instead of three regex
+  substitutions.
+- ~html_transformer._replace_flourish_embeds~: parses the fragment, finds
+  ~div.flourish-embed[data-src^="visualisation/"]~ via XPath (class-token
+  match, order-independent -- slightly more lenient than the old regex,
+  which required ~class="flourish-embed..."~ to be the literal attribute
+  value prefix immediately followed by ~data-src~), replaces matches with
+  the chart-image div (or removes them if no matching chart, same as
+  before), then unwraps the now-redundant
+  ~<figure><div class="embed-code">...</div></figure>~ wrapper via a second
+  DOM pass instead of a second regex.
+
+**** Decision
+[2026-08-14 Fri] Adopt -- decided interactively with Cliff in a Cowork
+session rather than via the async forum flow. Scope confirmed as both
+files (not just ~html_transformer.py~), using ~lxml.html~ (not
+BeautifulSoup), since lxml is already a dependency.
+
+**** Implementation
+- ~src/periodical_distiller/transformers/html_fragment.py~ (new)
+- ~src/periodical_distiller/transformers/filters.py~
+- ~src/periodical_distiller/transformers/html_transformer.py~
+- All pre-existing tests in ~tests/test_html_transformer.py~ pass unchanged
+  (exact-string assertions on ~clean_content~ output etc. were the
+  regression guard). Full suite: 468 passed before, 468 passed after.

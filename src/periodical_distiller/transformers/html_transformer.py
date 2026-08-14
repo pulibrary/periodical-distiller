@@ -18,6 +18,7 @@ from schemas.pip import PIPArticle, PIPManifest
 from schemas.sip import SIPArticle, SIPManifest
 
 from .filters import FILTERS
+from .html_fragment import parse_fragment, replace_or_remove, serialize_fragment
 from .transformer import PIPTransformer
 
 logger = logging.getLogger(__name__)
@@ -309,35 +310,45 @@ class HTMLTransformer(PIPTransformer):
                     vis_id = match.group(1)
                     chart_map[vis_id] = m.local_path
 
-        pattern = re.compile(
-            r'<div\s+class="flourish-embed[^"]*"\s+data-src="visualisation/(\d+)"[^>]*>'
-            r".*?</div>",
-            re.DOTALL | re.IGNORECASE,
-        )
+        container = parse_fragment(content)
 
-        def replace_embed(match):
-            vis_id = match.group(1)
-            if vis_id in chart_map:
-                local_path = chart_map[vis_id]
-                filename = Path(local_path).name
-                return (
+        flourish_divs = container.xpath(
+            './/div[contains(concat(" ", normalize-space(@class), " "), " flourish-embed ")]'
+            '[starts-with(@data-src, "visualisation/")]'
+        )
+        for embed_div in flourish_divs:
+            vis_match = re.match(r"visualisation/(\d+)", embed_div.get("data-src", ""))
+            vis_id = vis_match.group(1) if vis_match else None
+
+            replacement = None
+            if vis_id and vis_id in chart_map:
+                filename = Path(chart_map[vis_id]).name
+                replacement = parse_fragment(
                     f'<div class="chart-image">'
                     f'<img src="charts/{filename}" alt="Chart visualization">'
                     f"</div>"
-                )
-            return ""
+                )[0]
 
-        content = pattern.sub(replace_embed, content)
+            replace_or_remove(embed_div, replacement)
 
-        figure_pattern = re.compile(
-            r'<figure>\s*<div\s+class="embed-code">\s*'
-            r'(<div\s+class="chart-image">.*?</div>)\s*'
-            r"</div>\s*</figure>",
-            re.DOTALL,
-        )
-        content = figure_pattern.sub(r"\1", content)
+        # Unwrap the now-redundant <figure><div class="embed-code">…</div></figure>
+        # wrapper left behind around a chart-image replacement.
+        for figure in container.xpath(".//figure"):
+            children = list(figure)
+            if len(children) != 1:
+                continue
+            embed_code = children[0]
+            if embed_code.tag != "div" or embed_code.get("class") != "embed-code":
+                continue
+            inner = list(embed_code)
+            if len(inner) != 1:
+                continue
+            chart_div = inner[0]
+            if chart_div.tag != "div" or chart_div.get("class") != "chart-image":
+                continue
+            replace_or_remove(figure, chart_div)
 
-        return content
+        return serialize_fragment(container).strip()
 
     def _write_sip_manifest(self, sip_path: Path, manifest: SIPManifest) -> None:
         """Write the SIP manifest to disk."""

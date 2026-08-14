@@ -3,8 +3,9 @@
 These filters are used in article.html.j2 to format CEO3 article data.
 """
 
-import re
 from datetime import datetime
+
+from .html_fragment import parse_fragment, serialize_fragment
 
 
 def format_date(date_string: str) -> str:
@@ -101,15 +102,15 @@ def parse_media_caption(content: str) -> dict:
     if not content:
         return result
 
-    # Extract caption from h5 tag
-    caption_match = re.search(r"<h5[^>]*>(.*?)</h5>", content, re.DOTALL | re.IGNORECASE)
-    if caption_match:
-        result["caption"] = caption_match.group(1).strip()
+    container = parse_fragment(content)
 
-    # Extract credit from h6 tag
-    credit_match = re.search(r"<h6[^>]*>(.*?)</h6>", content, re.DOTALL | re.IGNORECASE)
-    if credit_match:
-        result["credit"] = credit_match.group(1).strip()
+    caption_el = container.find(".//h5")
+    if caption_el is not None:
+        result["caption"] = caption_el.text_content().strip()
+
+    credit_el = container.find(".//h6")
+    if credit_el is not None:
+        result["credit"] = credit_el.text_content().strip()
 
     return result
 
@@ -138,17 +139,12 @@ def clean_content(html: str) -> str:
     if not html:
         return ""
 
-    # Remove script tags and their content
-    html = re.sub(r"<script[^>]*>.*?</script>", "", html, flags=re.DOTALL | re.IGNORECASE)
+    container = parse_fragment(html)
 
-    # Remove iframe tags
-    html = re.sub(r"<iframe[^>]*>.*?</iframe>", "", html, flags=re.DOTALL | re.IGNORECASE)
-    html = re.sub(r"<iframe[^>]*/?>", "", html, flags=re.IGNORECASE)
+    for element in container.xpath(".//script | .//iframe | .//noscript"):
+        element.drop_tree()
 
-    # Remove noscript tags and their content
-    html = re.sub(r"<noscript[^>]*>.*?</noscript>", "", html, flags=re.DOTALL | re.IGNORECASE)
-
-    return html.strip()
+    return serialize_fragment(container).strip()
 
 
 # Registry of all filters for easy registration with Jinja2

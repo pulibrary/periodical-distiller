@@ -1041,3 +1041,193 @@ awaiting Veridian spec confirmation.
 
 [2026-04-15 Wed] Richard implied, his communications with me, that
 checksums are superfluous.
+
+* Features: Masthead (#12), Footnotes (#13), and the regex→lxml.html refactor
+
+** DONE [#B] Refactor regex-based HTML manipulation to lxml.html
+CLOSED: [2026-08-14 Fri]
+:PROPERTIES:
+:CUSTOM_ID: refactor/regex-to-lxml-html
+:ASSIGNEES: Claude Code, Cliff
+:SOURCE: adhoc
+:DISPOSITION: adopt
+:END:
+Cliff noticed, while reviewing the code, that ~html_transformer.py~ (and by
+the same logic ~filters.py~) reach into HTML fragments with regular
+expressions (~_replace_flourish_embeds~, ~parse_media_caption~,
+~clean_content~) rather than an actual parser. ~lxml~ is already a project
+dependency (METS/ALTO/MODS), so this is a straightforward swap to
+~lxml.html~ rather than adding BeautifulSoup.
+
+**** Analysis
+Added a shared ~transformers/html_fragment.py~ with ~parse_fragment~ /
+~serialize_fragment~ / ~replace_or_remove~ helpers, since fragments (e.g.
+CEO3 article content) have multiple sibling top-level nodes and leading
+text that lxml can't parse directly on its own -- these wrap/unwrap a
+throwaway ~<div>~ container.
+
+- ~filters.parse_media_caption~: now reads the first ~.//h5~ / ~.//h6~ via
+  ~text_content()~ instead of regex capture groups. Behavior change (not
+  covered by existing tests): nested markup inside a caption is now
+  stripped to plain text rather than preserved verbatim -- arguably a bug
+  fix, since the template interpolates captions as plain text with
+  autoescape on, so literal tags would previously have shown up escaped.
+- ~filters.clean_content~: parses the fragment and removes
+  ~script~/~iframe~/~noscript~ via ~drop_tree()~ instead of three regex
+  substitutions.
+- ~html_transformer._replace_flourish_embeds~: parses the fragment, finds
+  ~div.flourish-embed[data-src^="visualisation/"]~ via XPath (class-token
+  match, order-independent -- slightly more lenient than the old regex,
+  which required ~class="flourish-embed..."~ to be the literal attribute
+  value prefix immediately followed by ~data-src~), replaces matches with
+  the chart-image div (or removes them if no matching chart, same as
+  before), then unwraps the now-redundant
+  ~<figure><div class="embed-code">...</div></figure>~ wrapper via a second
+  DOM pass instead of a second regex.
+
+**** Decision
+[2026-08-14 Fri] Adopt -- decided interactively with Cliff in a Cowork
+session rather than via the async forum flow. Scope confirmed as both
+files (not just ~html_transformer.py~), using ~lxml.html~ (not
+BeautifulSoup), since lxml is already a dependency.
+
+**** Implementation
+- ~src/periodical_distiller/transformers/html_fragment.py~ (new)
+- ~src/periodical_distiller/transformers/filters.py~
+- ~src/periodical_distiller/transformers/html_transformer.py~
+- All pre-existing tests in ~tests/test_html_transformer.py~ pass unchanged
+  (exact-string assertions on ~clean_content~ output etc. were the
+  regression guard). Full suite: 468 passed before, 468 passed after
+  (before footnotes/masthead tests were added).
+
+** DONE [#A] Footnotes: convert external links to inline markers + endnotes
+CLOSED: [2026-08-14 Fri]
+:PROPERTIES:
+:CUSTOM_ID: feature/issue-13-footnotes
+:ASSIGNEES: Claude Code, Cliff
+:SOURCE: github/issue-13
+:DEPENDS: refactor/regex-to-lxml-html
+:DISPOSITION: adopt
+:END:
+GitHub issue #13 ("Footnotes must be implemented") was filed with no spec
+beyond "Rohit requests this; needs further specification." Esmé's comment
+on the issue supplied the actual spec, with a worked example
+(https://www.dailyprincetonian.com/article/2026/06/princeton-news-broadfocus-custodial-staff-allege-dismissive-leadership-toxic-work-environment):
+external links (e.g. to facilities.princeton.edu) should become inline
+plaintext ~[n]~ markers, with the URLs listed as numbered endnotes at the
+end of the article -- because links aren't actionable in the archival
+PDF/print output.
+
+**** Analysis
+New ~filters.extract_footnotes(html, internal_netlocs, start)~ walks
+~.//a[@href]~ in document order via lxml, using
+~urllib.parse.urlparse(href).netloc~ to decide internal vs. external
+(internal = ~dailyprincetonian.com~ / ~www.dailyprincetonian.com~; no
+netloc at all -- relative/anchor links -- also counts as internal/skipped).
+External links are unwrapped with ~Element.drop_tag()~ (keeps inner
+text/markup in place) with a ~[n]~ marker appended via the element's
+~tail~. Returns ~(html, [urls])~.
+
+Wired into ~html_transformer._transform_article~: runs on ~item.abstract~
+first (start=1), then on ~content~ (continuing the counter), so numbering
+stays sequential top-to-bottom across the rendered article. Template
+(~article.html.j2~) gained a ~.footnotes~ block (plain ~<ol>~ of URLs, per
+Esmé's example -- no anchor tag, no superscript) after ~.content~ and
+before ~.tags~; matching CSS added to both ~article.css~ and the template's
+inline fallback ~<style>~.
+
+**** Decision
+[2026-08-14 Fri] Adopt as specified by Esmé's example. Scope: external
+links only (internal Prince links stay as normal ~<a>~ tags); marker style:
+plain inline ~[n]~, exact match to the example, no superscript CSS. Decided
+interactively with Cliff.
+
+**** Implementation
+- ~src/periodical_distiller/transformers/filters.py~ (~extract_footnotes~)
+- ~src/periodical_distiller/transformers/html_transformer.py~
+  (~_transform_article~ wiring)
+- ~resources/templates/article.html.j2~, ~resources/stylesheets/article.css~
+- Tests: ~TestExtractFootnotes~ + ~TestHTMLTransformerFootnotes~ in
+  ~tests/test_html_transformer.py~ (13 new tests)
+
+** DONE [#A] Masthead: include the historical staff-listing masthead per issue
+CLOSED: [2026-08-14 Fri]
+:PROPERTIES:
+:CUSTOM_ID: feature/issue-12-historical-masthead
+:ASSIGNEES: Claude Code, Cliff
+:SOURCE: github/issue-12
+:DEPENDS: refactor/regex-to-lxml-html
+:DISPOSITION: adopt
+:END:
+GitHub issue #12 ("Each issue must include a masthead"): per the MOU, the
+masthead must match the version live on dailyprincetonian.com's masthead
+page *when the articles were published* -- not today's. This is distinct
+from the masthead logo graphic already added in PR #11
+(~prince_logo_6-20-2020.svg~, shown on every article page) -- issue #12 is
+about the editorial staff-listing page, included once per issue.
+
+**** Analysis
+~/page/masthead~ is the current board and links to a "Previous Boards"
+archive back to 2002-03. The URL scheme is not a clean formula -- recent
+years are ~/page/{N}th-masthead~ but older ones vary (~/page/masthead142~,
+and 2020 is a bare UUID slug with no "masthead" in the path at all) -- so
+the board index is scraped from the live link list (matched by an
+href-contains-"masthead" pattern) rather than computed. The 2020 board's
+UUID-slug link is a known gap: it won't match the href pattern and gets
+silently skipped (logged as a warning). Not fixed in this pass since it's
+one board out of ~20+; flagged here if it matters later.
+
+Neither the current nor a past masthead page states explicit board
+term-start/end dates anywhere in its content. **Assumption**: each board is
+anchored to January 1 of the year in its own link label (e.g. "2025" →
+2025-01-01; "2019–20" → 2019-01-01); for a given ~published_at~ date, we
+pick the newest board whose anchor is ≤ that date. This is best-effort --
+real transitions likely happen mid-year, not Jan 1 -- and will only be
+wrong for articles published near an actual changeover. Flagging for Cliff
+in case real transition dates are available somewhere to refine this.
+
+Content extraction (~MastheadClient._extract_main_content~) is also
+best-effort: the site's markup isn't documented and my sandbox couldn't
+reach the live site directly (only via the WebFetch tool, which converts
+HTML to markdown before I see it, losing real tag/class names) to confirm
+exact selectors. Rather than guess a specific container class, it strips
+known chrome (nav/header/footer/script/style + elements whose id/class
+hints at nav/sidebar/widget/comment/etc.) and returns what's left of
+~<main>~ (or ~<body>~). **This should be smoke-tested against the live site**
+by Cliff (or in a future session with real network access) and the
+noise-keyword list adjusted if it pulls in unwanted chrome or misses real
+content.
+
+**** Decision
+[2026-08-14 Fri] Adopt: source is dailyprincetonian.com/page/masthead +
+its Previous Boards archive (not Wayback Machine, not a CEO API field).
+One masthead per *issue*, not per article. Decided interactively with
+Cliff.
+
+**** Implementation
+- ~src/periodical_distiller/clients/masthead_client.py~ (new):
+  ~MastheadClient~, ~MastheadBoard~, ~MastheadContent~
+- ~src/periodical_distiller/clients/__init__.py~: exports
+- ~src/schemas/sip.py~: ~SIPManifest.masthead_path~ (mirrors ~mets_path~)
+- ~resources/templates/masthead.html.j2~ (new)
+- ~src/periodical_distiller/transformers/html_transformer.py~:
+  ~HTMLTransformer.__init__~ gains ~masthead_client~ /
+  ~masthead_template_name~ params; ~transform()~ calls new
+  ~_add_masthead()~ once per SIP (keyed off ~pip_manifest.date_range[0]~),
+  writing ~{sip_path}/masthead.html~. Failures are non-fatal (logged +
+  recorded in ~validation_errors~), matching the existing per-article
+  error-handling pattern.
+- ~tests/conftest.py~: autouse ~_stub_masthead_network~ fixture so the
+  existing test suite (which predates this feature) doesn't make live
+  network calls every time ~HTMLTransformer.transform()~ runs.
+- Tests: ~tests/test_masthead_client.py~ (13 new tests, hand-built fixture
+  HTML modeled on real research since a live snapshot wasn't captured) +
+  ~TestHTMLTransformerMasthead~ in ~tests/test_html_transformer.py~ (3 new
+  tests)
+
+**** pending/masthead-mets-integration
+Out of scope for this pass: wiring ~masthead.html~ into
+~mets_compiler.py~/the METS structMap. Neither issue #12 nor Cliff asked
+for this yet -- ~masthead.html~ currently just sits at the SIP root,
+referenced only via ~SIPManifest.masthead_path~. Tracking here so it's not
+silently dropped if Veridian ingest needs it represented in METS.

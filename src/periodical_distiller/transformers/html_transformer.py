@@ -17,7 +17,9 @@ from schemas.ceo_item import CeoItem
 from schemas.pip import PIPArticle, PIPManifest
 from schemas.sip import SIPArticle, SIPManifest
 
-from .filters import FILTERS
+from ..clients.masthead_client import DEFAULT_MASTHEAD_BASE_URL, MastheadClient
+from .filters import FILTERS, extract_footnotes
+from .html_fragment import parse_fragment, replace_or_remove, serialize_fragment
 from .transformer import PIPTransformer
 
 logger = logging.getLogger(__name__)
@@ -52,26 +54,40 @@ class HTMLTransformer(PIPTransformer):
         template_name: str = "article.html.j2",
         stylesheet_name: str = "article.css",
         masthead_image_name: str = "prince_logo_6-20-2020.svg",
+        masthead_template_name: str = "masthead.html.j2",
         templates_dir: Path | None = None,
         stylesheets_dir: Path | None = None,
         images_dir: Path | None = None,
+        masthead_client: MastheadClient | None = None,
     ):
         """Initialize the HTML transformer.
 
         Args:
             template_name: Name of the Jinja2 template file
             stylesheet_name: Name of the CSS stylesheet file
-            masthead_image_name: Name of the masthead image file
+            masthead_image_name: Name of the masthead logo image file
+            masthead_template_name: Name of the issue-level masthead Jinja2 template
             templates_dir: Directory containing templates (default: resources/templates)
             stylesheets_dir: Directory containing stylesheets (default: resources/stylesheets)
             images_dir: Directory containing shared images (default: resources/images)
+            masthead_client: Client for fetching the historical staff-listing masthead
+                (default: a MastheadClient pointed at dailyprincetonian.com)
         """
         self.template_name = template_name
         self.stylesheet_name = stylesheet_name
         self.masthead_image_name = masthead_image_name
+        self.masthead_template_name = masthead_template_name
         self.templates_dir = templates_dir or TEMPLATES_DIR
         self.stylesheets_dir = stylesheets_dir or STYLESHEETS_DIR
         self.images_dir = images_dir or IMAGES_DIR
+        self.masthead_client = masthead_client or MastheadClient(
+            {
+                "base_url": DEFAULT_MASTHEAD_BASE_URL,
+                "headers": {
+                    "User-Agent": "periodical-distiller/1.0 (Princeton University Library)"
+                },
+            }
+        )
 
         self._env = Environment(
             loader=FileSystemLoader(str(self.templates_dir)),
@@ -107,6 +123,7 @@ class HTMLTransformer(PIPTransformer):
 
         self._copy_stylesheet(sip_path)
         self._copy_masthead_image(sip_path)
+        self._add_masthead(pip_manifest, sip_path, sip_manifest)
 
         template = self._env.get_template(self.template_name)
 
@@ -142,6 +159,45 @@ class HTMLTransformer(PIPTransformer):
         if src.exists():
             shutil.copy2(src, dst)
             logger.debug(f"Copied stylesheet to {dst}")
+
+    def _add_masthead(
+        self, pip_manifest: PIPManifest, sip_path: Path, sip_manifest: SIPManifest
+    ) -> None:
+        """Fetch and write the issue-level historical masthead, if possible.
+
+        This is the editorial staff-listing masthead as it appeared on
+        dailyprincetonian.com when the issue's articles were published --
+        distinct from the masthead *logo* graphic copied by
+        _copy_masthead_image, which appears on every article page.
+
+        One masthead is fetched per issue (not per article), keyed off the
+        PIP's date_range start. Failures are non-fatal: logged and recorded
+        on validation_errors, matching the per-article error-handling
+        pattern in transform().
+        """
+        try:
+            target_date = date.fromisoformat(pip_manifest.date_range[0])
+            masthead = self.masthead_client.masthead_for_date(target_date)
+        except Exception as e:
+            logger.warning(f"Failed to fetch historical masthead for {pip_manifest.id}: {e}")
+            sip_manifest.validation_errors.append(f"Masthead: {e}")
+            return
+
+        masthead_template = self._env.get_template(self.masthead_template_name)
+        generation_date = date.today().strftime("%B %d, %Y").replace(" 0", " ")
+        html_content = masthead_template.render(
+            content=masthead.html,
+            board_label=masthead.board_label,
+            source_url=masthead.source_url,
+            stylesheet_path=self.stylesheet_name,
+            masthead_image_path=self.masthead_image_name,
+            generation_date=generation_date,
+        )
+
+        masthead_path = sip_path / "masthead.html"
+        masthead_path.write_text(html_content)
+        sip_manifest.masthead_path = "masthead.html"
+        logger.debug(f"Wrote masthead for issue {pip_manifest.id} (board: {masthead.board_label})")
 
     def _copy_masthead_image(self, sip_path: Path) -> None:
         """Copy the masthead image to the SIP directory."""
@@ -191,6 +247,15 @@ class HTMLTransformer(PIPTransformer):
             ceo_id,
         )
 
+        # Convert external links to inline footnote markers. Abstract is
+        # processed first (it renders above the body) so numbering stays
+        # sequential across the whole article.
+        abstract, abstract_footnotes = extract_footnotes(ceo_item.abstract or "")
+        content, content_footnotes = extract_footnotes(
+            content, start=len(abstract_footnotes) + 1
+        )
+        footnotes = abstract_footnotes + content_footnotes
+
         featured_image_path = self._find_featured_image_path(ceo_item, pip_article.media)
 
         stylesheet_path = f"../../{self.stylesheet_name}"
@@ -199,7 +264,9 @@ class HTMLTransformer(PIPTransformer):
         html_content = template.render(
             item=ceo_item,
             stylesheet_path=stylesheet_path,
+            abstract=abstract,
             content=content,
+            footnotes=footnotes,
             featured_image_path=featured_image_path,
             masthead_image_path=masthead_image_path,
             generation_date=generation_date,
@@ -309,35 +376,45 @@ class HTMLTransformer(PIPTransformer):
                     vis_id = match.group(1)
                     chart_map[vis_id] = m.local_path
 
-        pattern = re.compile(
-            r'<div\s+class="flourish-embed[^"]*"\s+data-src="visualisation/(\d+)"[^>]*>'
-            r".*?</div>",
-            re.DOTALL | re.IGNORECASE,
-        )
+        container = parse_fragment(content)
 
-        def replace_embed(match):
-            vis_id = match.group(1)
-            if vis_id in chart_map:
-                local_path = chart_map[vis_id]
-                filename = Path(local_path).name
-                return (
+        flourish_divs = container.xpath(
+            './/div[contains(concat(" ", normalize-space(@class), " "), " flourish-embed ")]'
+            '[starts-with(@data-src, "visualisation/")]'
+        )
+        for embed_div in flourish_divs:
+            vis_match = re.match(r"visualisation/(\d+)", embed_div.get("data-src", ""))
+            vis_id = vis_match.group(1) if vis_match else None
+
+            replacement = None
+            if vis_id and vis_id in chart_map:
+                filename = Path(chart_map[vis_id]).name
+                replacement = parse_fragment(
                     f'<div class="chart-image">'
                     f'<img src="charts/{filename}" alt="Chart visualization">'
                     f"</div>"
-                )
-            return ""
+                )[0]
 
-        content = pattern.sub(replace_embed, content)
+            replace_or_remove(embed_div, replacement)
 
-        figure_pattern = re.compile(
-            r'<figure>\s*<div\s+class="embed-code">\s*'
-            r'(<div\s+class="chart-image">.*?</div>)\s*'
-            r"</div>\s*</figure>",
-            re.DOTALL,
-        )
-        content = figure_pattern.sub(r"\1", content)
+        # Unwrap the now-redundant <figure><div class="embed-code">…</div></figure>
+        # wrapper left behind around a chart-image replacement.
+        for figure in container.xpath(".//figure"):
+            children = list(figure)
+            if len(children) != 1:
+                continue
+            embed_code = children[0]
+            if embed_code.tag != "div" or embed_code.get("class") != "embed-code":
+                continue
+            inner = list(embed_code)
+            if len(inner) != 1:
+                continue
+            chart_div = inner[0]
+            if chart_div.tag != "div" or chart_div.get("class") != "chart-image":
+                continue
+            replace_or_remove(figure, chart_div)
 
-        return content
+        return serialize_fragment(container).strip()
 
     def _write_sip_manifest(self, sip_path: Path, manifest: SIPManifest) -> None:
         """Write the SIP manifest to disk."""

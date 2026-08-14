@@ -1,8 +1,37 @@
 """Pytest fixtures for Periodical Distiller tests."""
 
 import json
+from unittest.mock import MagicMock
 
 import pytest
+
+
+@pytest.fixture(autouse=True)
+def _stub_masthead_network(monkeypatch):
+    """Prevent MastheadClient from making real network calls in tests.
+
+    HTMLTransformer.transform() fetches an issue-level historical masthead
+    by default (see _add_masthead). Without this, every test that calls
+    transform() -- including ones that predate the masthead feature and
+    have nothing to do with it -- would attempt a live request to
+    dailyprincetonian.com.
+
+    This stubs MastheadClient.get() to return an empty-but-valid HTML page,
+    so _add_masthead completes harmlessly (writes a near-empty masthead.html,
+    no validation_errors) without touching the network. Tests that
+    specifically exercise MastheadClient behavior (test_masthead_client.py)
+    re-patch MastheadClient.get with their own fixture HTML on top of this
+    one; monkeypatch tears down in LIFO order so that's safe.
+    """
+    from periodical_distiller.clients.masthead_client import MastheadClient
+
+    def _fake_get(self, path, **kwargs):
+        response = MagicMock()
+        response.is_success = True
+        response.text = "<html><body></body></html>"
+        return response
+
+    monkeypatch.setattr(MastheadClient, "get", _fake_get)
 
 
 @pytest.fixture

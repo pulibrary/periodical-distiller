@@ -10,10 +10,13 @@ from .exceptions import (
     RateLimitError,
     ValidationError,
 )
+from .masthead_client import MastheadClient, MastheadContent
 
 __all__ = [
     "Client",
     "CeoClient",
+    "MastheadClient",
+    "MastheadContent",
     "ClientError",
     "ConnectionError",
     "APIError",

@@ -163,6 +163,20 @@ figure img {
     display: inline-block;
 }
 
+.footnotes {
+    margin-top: 1cm;
+    padding-top: 0.5cm;
+    border-top: 1px solid #ddd;
+    font-size: 9pt;
+    color: #666;
+    page-break-inside: avoid;
+}
+
+.footnotes ol {
+    margin: 0;
+    padding-left: 1.2cm;
+}
+
 .tags {
     margin-top: 1cm;
     padding-top: 0.5cm;

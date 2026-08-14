@@ -8,6 +8,7 @@ import json
 import logging
 import re
 import shutil
+from datetime import date
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, Template
@@ -27,6 +28,7 @@ logger = logging.getLogger(__name__)
 PACKAGE_ROOT = Path(__file__).parent.parent.parent.parent
 TEMPLATES_DIR = PACKAGE_ROOT / "resources" / "templates"
 STYLESHEETS_DIR = PACKAGE_ROOT / "resources" / "stylesheets"
+IMAGES_DIR = PACKAGE_ROOT / "resources" / "images"
 
 
 class HTMLTransformer(PIPTransformer):
@@ -49,21 +51,27 @@ class HTMLTransformer(PIPTransformer):
         self,
         template_name: str = "article.html.j2",
         stylesheet_name: str = "article.css",
+        masthead_image_name: str = "prince_logo_6-20-2020.svg",
         templates_dir: Path | None = None,
         stylesheets_dir: Path | None = None,
+        images_dir: Path | None = None,
     ):
         """Initialize the HTML transformer.
 
         Args:
             template_name: Name of the Jinja2 template file
             stylesheet_name: Name of the CSS stylesheet file
+            masthead_image_name: Name of the masthead image file
             templates_dir: Directory containing templates (default: resources/templates)
             stylesheets_dir: Directory containing stylesheets (default: resources/stylesheets)
+            images_dir: Directory containing shared images (default: resources/images)
         """
         self.template_name = template_name
         self.stylesheet_name = stylesheet_name
+        self.masthead_image_name = masthead_image_name
         self.templates_dir = templates_dir or TEMPLATES_DIR
         self.stylesheets_dir = stylesheets_dir or STYLESHEETS_DIR
+        self.images_dir = images_dir or IMAGES_DIR
 
         self._env = Environment(
             loader=FileSystemLoader(str(self.templates_dir)),
@@ -98,6 +106,7 @@ class HTMLTransformer(PIPTransformer):
         articles_dir.mkdir(exist_ok=True)
 
         self._copy_stylesheet(sip_path)
+        self._copy_masthead_image(sip_path)
 
         template = self._env.get_template(self.template_name)
 
@@ -133,6 +142,16 @@ class HTMLTransformer(PIPTransformer):
         if src.exists():
             shutil.copy2(src, dst)
             logger.debug(f"Copied stylesheet to {dst}")
+
+    def _copy_masthead_image(self, sip_path: Path) -> None:
+        """Copy the masthead image to the SIP directory."""
+        src = self.images_dir / self.masthead_image_name
+        dst = sip_path / self.masthead_image_name
+        if src.exists():
+            shutil.copy2(src, dst)
+            logger.debug(f"Copied masthead image to {dst}")
+        else:
+            logger.warning(f"Masthead image not found: {src}")
 
     def _transform_article(
         self,
@@ -175,11 +194,15 @@ class HTMLTransformer(PIPTransformer):
         featured_image_path = self._find_featured_image_path(ceo_item, pip_article.media)
 
         stylesheet_path = f"../../{self.stylesheet_name}"
+        masthead_image_path = f"../../{self.masthead_image_name}"
+        generation_date = date.today().strftime("%B %d, %Y").replace(" 0", " ")
         html_content = template.render(
             item=ceo_item,
             stylesheet_path=stylesheet_path,
             content=content,
             featured_image_path=featured_image_path,
+            masthead_image_path=masthead_image_path,
+            generation_date=generation_date,
         )
 
         html_path = article_dir / "article.html"

@@ -73,6 +73,7 @@ class SIPManifest(BaseModel):
         pip_path: Path to the source PIP directory
         articles: List of articles with their derivative paths
         mets_path: Relative path to the METS document
+        masthead_path: Relative path to the issue-level masthead HTML, if fetched
         status: Package status ("building" while transforming, "sealed" when complete)
         validation_errors: List of any validation errors encountered
     """
@@ -83,6 +84,7 @@ class SIPManifest(BaseModel):
     pip_path: str | None = None
     articles: list[SIPArticle] = []
     mets_path: str | None = None
+    masthead_path: str | None = None
     status: Literal["building", "sealed"] = "building"
     validation_errors: list[str] = []
 

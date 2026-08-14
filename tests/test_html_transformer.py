@@ -1026,3 +1026,70 @@ class TestHTMLTransformerFootnotes:
         content = html_path.read_text()
 
         assert 'href="https://www.dailyprincetonian.com/section/news"' in content
+
+
+class TestHTMLTransformerMasthead:
+    """Tests for issue-level historical masthead integration."""
+
+    def test_transform_writes_masthead_file(self, sample_pip_structure, tmp_path):
+        """transform() writes a masthead.html at the SIP root and records its path."""
+        from unittest.mock import MagicMock
+
+        from periodical_distiller.clients.masthead_client import MastheadContent
+
+        sip_dir = tmp_path / "sips" / "2026-01-29"
+
+        mock_masthead_client = MagicMock()
+        mock_masthead_client.masthead_for_date.return_value = MastheadContent(
+            html="<p>Editor-in-Chief: Jane Doe</p>",
+            board_label="150th Managing Board",
+            source_url="https://www.dailyprincetonian.com/page/masthead",
+        )
+
+        transformer = HTMLTransformer(masthead_client=mock_masthead_client)
+        result = transformer.transform(sample_pip_structure, sip_dir)
+
+        masthead_path = sip_dir / "masthead.html"
+        assert masthead_path.exists()
+        assert result.masthead_path == "masthead.html"
+
+        content = masthead_path.read_text()
+        assert "Jane Doe" in content
+        assert "150th Managing Board" in content
+        assert "https://www.dailyprincetonian.com/page/masthead" in content
+
+    def test_transform_uses_pip_date_range_start(self, sample_pip_structure, tmp_path):
+        """transform() resolves the masthead using the PIP's date_range start."""
+        from datetime import date
+        from unittest.mock import MagicMock
+
+        from periodical_distiller.clients.masthead_client import MastheadContent
+
+        sip_dir = tmp_path / "sips" / "2026-01-29"
+
+        mock_masthead_client = MagicMock()
+        mock_masthead_client.masthead_for_date.return_value = MastheadContent(
+            html="<p>Staff</p>", board_label="Test Board", source_url="https://example.com/x"
+        )
+
+        transformer = HTMLTransformer(masthead_client=mock_masthead_client)
+        transformer.transform(sample_pip_structure, sip_dir)
+
+        mock_masthead_client.masthead_for_date.assert_called_once_with(date(2026, 1, 29))
+
+    def test_transform_continues_when_masthead_fetch_fails(self, sample_pip_structure, tmp_path):
+        """transform() still succeeds if the masthead client raises."""
+        from unittest.mock import MagicMock
+
+        sip_dir = tmp_path / "sips" / "2026-01-29"
+
+        mock_masthead_client = MagicMock()
+        mock_masthead_client.masthead_for_date.side_effect = RuntimeError("network down")
+
+        transformer = HTMLTransformer(masthead_client=mock_masthead_client)
+        result = transformer.transform(sample_pip_structure, sip_dir)
+
+        assert result.status == "sealed"
+        assert result.masthead_path is None
+        assert not (sip_dir / "masthead.html").exists()
+        assert len(result.articles) == 1

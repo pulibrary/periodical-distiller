@@ -86,6 +86,17 @@
             max-width: 85%;
             height: auto;
         }
+        .footnotes {
+            margin-top: 1cm;
+            padding-top: 0.5cm;
+            border-top: 1px solid #ddd;
+            font-size: 9pt;
+            color: #666;
+        }
+        .footnotes ol {
+            margin: 0;
+            padding-left: 1.2cm;
+        }
         .tags {
             margin-top: 1cm;
             padding-top: 0.5cm;
@@ -163,13 +174,23 @@
 
         {% if item.abstract %}
         <div class="abstract">
-            {{ item.abstract | clean_content | safe }}
+            {% if abstract %}{{ abstract | clean_content | safe }}{% else %}{{ item.abstract | clean_content | safe }}{% endif %}
         </div>
         {% endif %}
 
         <div class="content">
             {% if content %}{{ content | clean_content | safe }}{% else %}{{ item.content | clean_content | safe }}{% endif %}
         </div>
+
+        {% if footnotes %}
+        <div class="footnotes">
+            <ol>
+            {% for url in footnotes %}
+                <li>{{ url }}</li>
+            {% endfor %}
+            </ol>
+        </div>
+        {% endif %}
 
         {% if item.tags %}
         <div class="tags">

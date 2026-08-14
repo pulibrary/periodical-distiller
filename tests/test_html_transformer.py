@@ -6,6 +6,7 @@ import pytest
 
 from periodical_distiller.transformers.filters import (
     clean_content,
+    extract_footnotes,
     format_authors,
     format_date,
     parse_media_caption,
@@ -839,3 +840,189 @@ class TestHTMLTransformerErrorHandling:
         assert len(result.articles) == 1
         assert result.articles[0].ceo_id == "12345"
         assert len(result.validation_errors) == 1
+
+
+class TestExtractFootnotes:
+    """Tests for the extract_footnotes filter."""
+
+    def test_no_links_returns_unchanged(self):
+        """Content with no links is returned unchanged with no footnotes."""
+        html = "<p>Just plain text.</p>"
+        result, footnotes = extract_footnotes(html)
+        assert result == html
+        assert footnotes == []
+
+    def test_empty_string(self):
+        """Empty input returns empty output and no footnotes."""
+        result, footnotes = extract_footnotes("")
+        assert result == ""
+        assert footnotes == []
+
+    def test_external_link_becomes_inline_marker(self):
+        """An external link is unwrapped with a trailing [n] marker."""
+        html = '<p>See <a href="https://facilities.princeton.edu/">this</a>.</p>'
+        result, footnotes = extract_footnotes(html)
+        assert result == "<p>See this[1].</p>"
+        assert footnotes == ["https://facilities.princeton.edu/"]
+
+    def test_multiple_external_links_numbered_sequentially(self):
+        """Multiple external links get sequential markers in document order."""
+        html = (
+            "<p>First <a href=\"https://a.example/\">a</a> and "
+            'second <a href="https://b.example/">b</a>.</p>'
+        )
+        result, footnotes = extract_footnotes(html)
+        assert result == "<p>First a[1] and second b[2].</p>"
+        assert footnotes == ["https://a.example/", "https://b.example/"]
+
+    def test_internal_link_left_untouched(self):
+        """Links to dailyprincetonian.com are not converted."""
+        html = '<p>Read <a href="https://www.dailyprincetonian.com/article/1">this</a>.</p>'
+        result, footnotes = extract_footnotes(html)
+        assert result == html
+        assert footnotes == []
+
+    def test_bare_domain_also_treated_as_internal(self):
+        """dailyprincetonian.com without the www prefix is also internal."""
+        html = '<p><a href="https://dailyprincetonian.com/article/1">link</a></p>'
+        result, footnotes = extract_footnotes(html)
+        assert result == html
+        assert footnotes == []
+
+    def test_relative_link_left_untouched(self):
+        """Relative links (no netloc) are not converted."""
+        html = '<p><a href="/article/1">link</a></p>'
+        result, footnotes = extract_footnotes(html)
+        assert result == html
+        assert footnotes == []
+
+    def test_anchor_link_left_untouched(self):
+        """In-page anchor links (no netloc) are not converted."""
+        html = '<p><a href="#section-2">jump</a></p>'
+        result, footnotes = extract_footnotes(html)
+        assert result == html
+        assert footnotes == []
+
+    def test_nested_markup_inside_link_preserved(self):
+        """Inline markup inside a converted link is kept in place."""
+        html = '<p><a href="https://example.com/"><strong>Bold link</strong></a></p>'
+        result, footnotes = extract_footnotes(html)
+        assert result == "<p><strong>Bold link</strong>[1]</p>"
+        assert footnotes == ["https://example.com/"]
+
+    def test_start_parameter_continues_numbering(self):
+        """The start parameter offsets the first marker number."""
+        html = '<p><a href="https://example.com/">link</a></p>'
+        result, footnotes = extract_footnotes(html, start=3)
+        assert result == "<p>link[3]</p>"
+        assert footnotes == ["https://example.com/"]
+
+    def test_mixed_internal_and_external_links(self):
+        """Only external links are converted; internal ones are skipped."""
+        html = (
+            '<p><a href="https://www.dailyprincetonian.com/x">internal</a> and '
+            '<a href="https://external.example/">external</a>.</p>'
+        )
+        result, footnotes = extract_footnotes(html)
+        assert result == (
+            '<p><a href="https://www.dailyprincetonian.com/x">internal</a> and '
+            "external[1].</p>"
+        )
+        assert footnotes == ["https://external.example/"]
+
+
+@pytest.fixture
+def sample_pip_with_links(tmp_path):
+    """Create a sample PIP with an article containing internal and external links."""
+    pip_dir = tmp_path / "pips" / "2026-06-01"
+    pip_dir.mkdir(parents=True)
+
+    article_dir = pip_dir / "articles" / "55555"
+    article_dir.mkdir(parents=True)
+
+    ceo_record = {
+        "id": "55555",
+        "uuid": "test-uuid-links",
+        "slug": "article-with-links",
+        "ceo_id": "55555",
+        "short_token": "lnk123",
+        "headline": "Article with Links",
+        "subhead": None,
+        "abstract": None,
+        "content": (
+            "<p>Facilities posts updates on its website"
+            '<a href="https://facilities.princeton.edu/">here</a>, '
+            "and also covers campus news via "
+            '<a href="https://www.dailyprincetonian.com/section/news">our own reporting</a>.</p>'
+        ),
+        "infobox": None,
+        "seo_title": None,
+        "seo_description": None,
+        "seo_image": None,
+        "template": None,
+        "status": "published",
+        "weight": "0",
+        "media_id": "",
+        "created_at": "2026-06-01 10:00:00",
+        "modified_at": "2026-06-01 12:00:00",
+        "published_at": "2026-06-01 14:00:00",
+        "hits": "100",
+        "metadata": [],
+        "normalized_tags": "",
+        "tags": [],
+        "authors": [],
+        "dominantMedia": None,
+    }
+    ceo_record_path = article_dir / "ceo_record.json"
+    ceo_record_path.write_text(json.dumps(ceo_record, indent=2))
+
+    manifest = PIPManifest(
+        id="2026-06-01",
+        title="Test Issue",
+        date_range=("2026-06-01", "2026-06-01"),
+        articles=[
+            PIPArticle(
+                ceo_id="55555",
+                ceo_record_path="articles/55555/ceo_record.json",
+                media=[],
+            )
+        ],
+        status="sealed",
+    )
+    manifest_path = pip_dir / "pip-manifest.json"
+    manifest_path.write_text(manifest.model_dump_json(indent=2))
+
+    return pip_dir
+
+
+class TestHTMLTransformerFootnotes:
+    """Tests for footnote conversion during full article transformation."""
+
+    def test_transform_converts_external_links_to_footnotes(
+        self, sample_pip_with_links, tmp_path
+    ):
+        """transform() converts external links to inline markers + endnotes."""
+        sip_dir = tmp_path / "sips" / "2026-06-01"
+
+        transformer = HTMLTransformer()
+        transformer.transform(sample_pip_with_links, sip_dir)
+
+        html_path = sip_dir / "articles" / "55555" / "article.html"
+        content = html_path.read_text()
+
+        assert "here[1]" in content
+        assert 'href="https://facilities.princeton.edu/"' not in content
+        assert '<li>https://facilities.princeton.edu/</li>' in content
+        assert 'class="footnotes"' in content
+
+    def test_transform_leaves_internal_links_as_anchors(self, sample_pip_with_links, tmp_path):
+        """transform() does not convert links to dailyprincetonian.com."""
+        sip_dir = tmp_path / "sips" / "2026-06-01"
+
+        transformer = HTMLTransformer()
+        transformer.transform(sample_pip_with_links, sip_dir)
+
+        html_path = sip_dir / "articles" / "55555" / "article.html"
+        content = html_path.read_text()
+
+        assert 'href="https://www.dailyprincetonian.com/section/news"' in content

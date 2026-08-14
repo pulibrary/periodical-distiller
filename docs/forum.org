@@ -1098,3 +1098,55 @@ BeautifulSoup), since lxml is already a dependency.
 - All pre-existing tests in ~tests/test_html_transformer.py~ pass unchanged
   (exact-string assertions on ~clean_content~ output etc. were the
   regression guard). Full suite: 468 passed before, 468 passed after.
+
+* Feature: Footnotes (#13)
+
+** DONE [#A] Footnotes: convert external links to inline markers + endnotes
+CLOSED: [2026-08-14 Fri]
+:PROPERTIES:
+:CUSTOM_ID: feature/issue-13-footnotes
+:ASSIGNEES: Claude Code, Cliff
+:SOURCE: github/issue-13
+:DEPENDS: refactor/regex-to-lxml-html
+:DISPOSITION: adopt
+:END:
+GitHub issue #13 ("Footnotes must be implemented") was filed with no spec
+beyond "Rohit requests this; needs further specification." Esmé's comment
+on the issue supplied the actual spec, with a worked example
+(https://www.dailyprincetonian.com/article/2026/06/princeton-news-broadfocus-custodial-staff-allege-dismissive-leadership-toxic-work-environment):
+external links (e.g. to facilities.princeton.edu) should become inline
+plaintext ~[n]~ markers, with the URLs listed as numbered endnotes at the
+end of the article -- because links aren't actionable in the archival
+PDF/print output.
+
+**** Analysis
+New ~filters.extract_footnotes(html, internal_netlocs, start)~ walks
+~.//a[@href]~ in document order via lxml, using
+~urllib.parse.urlparse(href).netloc~ to decide internal vs. external
+(internal = ~dailyprincetonian.com~ / ~www.dailyprincetonian.com~; no
+netloc at all -- relative/anchor links -- also counts as internal/skipped).
+External links are unwrapped with ~Element.drop_tag()~ (keeps inner
+text/markup in place) with a ~[n]~ marker appended via the element's
+~tail~. Returns ~(html, [urls])~.
+
+Wired into ~html_transformer._transform_article~: runs on ~item.abstract~
+first (start=1), then on ~content~ (continuing the counter), so numbering
+stays sequential top-to-bottom across the rendered article. Template
+(~article.html.j2~) gained a ~.footnotes~ block (plain ~<ol>~ of URLs, per
+Esmé's example -- no anchor tag, no superscript) after ~.content~ and
+before ~.tags~; matching CSS added to both ~article.css~ and the template's
+inline fallback ~<style>~.
+
+**** Decision
+[2026-08-14 Fri] Adopt as specified by Esmé's example. Scope: external
+links only (internal Prince links stay as normal ~<a>~ tags); marker style:
+plain inline ~[n]~, exact match to the example, no superscript CSS. Decided
+interactively with Cliff.
+
+**** Implementation
+- ~src/periodical_distiller/transformers/filters.py~ (~extract_footnotes~)
+- ~src/periodical_distiller/transformers/html_transformer.py~
+  (~_transform_article~ wiring)
+- ~resources/templates/article.html.j2~, ~resources/stylesheets/article.css~
+- Tests: ~TestExtractFootnotes~ + ~TestHTMLTransformerFootnotes~ in
+  ~tests/test_html_transformer.py~ (13 new tests)

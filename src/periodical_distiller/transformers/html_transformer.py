@@ -17,7 +17,7 @@ from schemas.ceo_item import CeoItem
 from schemas.pip import PIPArticle, PIPManifest
 from schemas.sip import SIPArticle, SIPManifest
 
-from .filters import FILTERS
+from .filters import FILTERS, extract_footnotes
 from .html_fragment import parse_fragment, replace_or_remove, serialize_fragment
 from .transformer import PIPTransformer
 
@@ -192,6 +192,15 @@ class HTMLTransformer(PIPTransformer):
             ceo_id,
         )
 
+        # Convert external links to inline footnote markers. Abstract is
+        # processed first (it renders above the body) so numbering stays
+        # sequential across the whole article.
+        abstract, abstract_footnotes = extract_footnotes(ceo_item.abstract or "")
+        content, content_footnotes = extract_footnotes(
+            content, start=len(abstract_footnotes) + 1
+        )
+        footnotes = abstract_footnotes + content_footnotes
+
         featured_image_path = self._find_featured_image_path(ceo_item, pip_article.media)
 
         stylesheet_path = f"../../{self.stylesheet_name}"
@@ -200,7 +209,9 @@ class HTMLTransformer(PIPTransformer):
         html_content = template.render(
             item=ceo_item,
             stylesheet_path=stylesheet_path,
+            abstract=abstract,
             content=content,
+            footnotes=footnotes,
             featured_image_path=featured_image_path,
             masthead_image_path=masthead_image_path,
             generation_date=generation_date,

@@ -4,6 +4,7 @@ These filters are used in article.html.j2 to format CEO3 article data.
 """
 
 from datetime import datetime
+from urllib.parse import urlparse
 
 from .html_fragment import parse_fragment, serialize_fragment
 
@@ -145,6 +146,63 @@ def clean_content(html: str) -> str:
         element.drop_tree()
 
     return serialize_fragment(container).strip()
+
+
+def extract_footnotes(
+    html: str,
+    internal_netlocs: frozenset[str] = frozenset(
+        {"dailyprincetonian.com", "www.dailyprincetonian.com"}
+    ),
+    start: int = 1,
+) -> tuple[str, list[str]]:
+    """Convert external hyperlinks into inline footnote markers.
+
+    Links whose host is NOT one of ``internal_netlocs`` are unwrapped (their
+    inner text/markup is kept in place) and followed by a literal ``[n]``
+    marker; the link's href is collected into an ordered list of footnote
+    URLs. Links with no netloc (relative/anchor links) and links to
+    ``internal_netlocs`` are left untouched.
+
+    Args:
+        html: HTML fragment to scan for links
+        internal_netlocs: Hostnames that should NOT be converted to footnotes
+        start: The first footnote number to use (for continuing numbering
+            across multiple pieces of content, e.g. abstract then body)
+
+    Returns:
+        Tuple of (rewritten HTML, list of footnote URLs in order). The URL
+        at list index 0 corresponds to marker "[start]".
+
+    Examples:
+        >>> extract_footnotes('<p>See <a href="https://example.com/x">this</a>.</p>')
+        ('<p>See this[1].</p>', ['https://example.com/x'])
+    """
+    if not html:
+        return "", []
+
+    container = parse_fragment(html)
+    footnotes: list[str] = []
+    counter = start
+
+    for anchor in container.xpath(".//a[@href]"):
+        href = anchor.get("href")
+        netloc = urlparse(href).netloc
+        if not netloc or netloc.lower() in internal_netlocs:
+            continue
+
+        footnotes.append(href)
+        marker = f"[{counter}]"
+        counter += 1
+
+        # Insert the marker text right after the anchor, then unwrap the
+        # anchor so its own text/child markup stays in place inline.
+        anchor.tail = marker + (anchor.tail or "")
+        anchor.drop_tag()
+
+    if not footnotes:
+        return html, []
+
+    return serialize_fragment(container).strip(), footnotes
 
 
 # Registry of all filters for easy registration with Jinja2

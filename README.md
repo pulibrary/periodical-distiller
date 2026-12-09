@@ -5,23 +5,6 @@ METS/ALTO packages (MAPs) suitable for ingest into the
 [Veridian](https://veridiansoftware.com/services/presentation-software)
 presentation software system.
 
-## Installation
-
-**Prerequisites**
-
-- pdm https://pdm-project.org
-
-To install periodical-distiller, clone this repository and
-then run `pdm install`:
-
-
-```sh
-git clone https://github.com/pulibrary/periodical-distiller.git periodical-distiller
-cd periodical-distiller
-pdm install
-```
-
-
 ## Background
 
 The initial use case is the [Daily Princetonian](https://www.dailyprincetonian.com/),
@@ -37,6 +20,21 @@ Princeton University Library periodicals.
 See [`doc/design.org`](doc/design.org) for the full design background and
 architectural rationale.
 
+
+## Installation
+Periodical Distiller requires Python 3.12 or greater.  Installation requires
+[PDM](https://pdm-project.org/en/latest/) with the [uv](https://docs.astral.sh/uv/) back end.
+
+To install periodical-distiller, clone this repository and
+then run `pdm install`:
+
+
+```sh
+git clone https://github.com/pulibrary/periodical-distiller.git periodical-distiller
+cd periodical-distiller
+pdm install
+```
+
 ## Architecture
 
 ```
@@ -48,16 +46,6 @@ Aggregators → [PIP] → Transformers → SIP Compilers → [SIP]
 - **SIP** (Submission Information Package) — derivative files (HTML, PDF,
   ALTO, MODS, JPEG) plus a METS document, ready for Veridian ingest.
 
-## Requirements
-
-- Python (latest stable)
-- [PDM](https://pdm-project.org/en/latest/) with [uv](https://docs.astral.sh/uv/) backend
-
-## Installation
-
-```bash
-pdm install
-```
 
 ## CLI Quick Reference
 

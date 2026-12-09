@@ -67,5 +67,6 @@ memory/
 resources/schemas/*.xsd
 output/
 workspace/
+*.tgz
 *.bak
 *.err

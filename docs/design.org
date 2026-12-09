@@ -18,14 +18,9 @@ system (Veridian).
   newspapers and magazines.
 
 
-* Requirements
-- The system should be highly modular, so that it may be adapted to
-  different publications and workflows.
-
-
-
 * Architecture
-The system comprises modular components which may be customized.
+The system comprises modular components which may be adapted to
+different publications and workflows.
 
 ** Data Modules
 - Information Packages :: Following the OAIS model, an Information

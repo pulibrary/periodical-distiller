@@ -506,6 +506,27 @@ class TestMETSStructMaps:
         assert page_div is not None
         assert page_div.get("TYPE") == "PAGE"
 
+    def test_logical_all_divs_have_id(self, full_sip):
+        """Every div in the logical structMap has an ID attribute."""
+        METSCompiler().compile(full_sip)
+        root = _parse_mets(full_sip / "mets.xml")
+        logical = next(
+            sm for sm in root.findall(_mets_tag("structMap")) if sm.get("TYPE") == "LOGICAL"
+        )
+        for div in logical.iter(_mets_tag("div")):
+            assert div.get("ID") is not None, f"div TYPE={div.get('TYPE')} missing ID"
+
+    def test_logical_div_ids_are_sequential(self, full_sip):
+        """Logical structMap div IDs follow DIVL1, DIVL2, ... in document order."""
+        METSCompiler().compile(full_sip)
+        root = _parse_mets(full_sip / "mets.xml")
+        logical = next(
+            sm for sm in root.findall(_mets_tag("structMap")) if sm.get("TYPE") == "LOGICAL"
+        )
+        ids = [div.get("ID") for div in logical.iter(_mets_tag("div"))]
+        expected = [f"DIVL{i}" for i in range(1, len(ids) + 1)]
+        assert ids == expected
+
     def test_logical_struct_map_newspaper_label(self, full_sip):
         """Logical structMap Newspaper div has the publication title as LABEL."""
         METSCompiler().compile(full_sip)
@@ -580,6 +601,19 @@ class TestMETSStructMaps:
         article_divs = logical.findall(f".//{_mets_tag('div')}[@TYPE='Article']")
         labels = [d.get("LABEL") for d in article_divs]
         assert labels == ["Article 1", "Article 2"]
+
+    def test_logical_two_articles_article_divs_have_distinct_ids(self, full_sip_two_articles):
+        """Two articles produce Article divs with distinct sequential IDs."""
+        METSCompiler().compile(full_sip_two_articles)
+        root = _parse_mets(full_sip_two_articles / "mets.xml")
+        logical = next(
+            sm for sm in root.findall(_mets_tag("structMap")) if sm.get("TYPE") == "LOGICAL"
+        )
+        article_divs = logical.findall(f".//{_mets_tag('div')}[@TYPE='Article']")
+        ids = [d.get("ID") for d in article_divs]
+        assert len(ids) == 2
+        assert ids[0] != ids[1]
+        assert all(id_.startswith("DIVL") for id_ in ids)
 
 
 # ---------------------------------------------------------------------------

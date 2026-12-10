@@ -1518,3 +1518,72 @@ Any documentation accompanying a sample set should say that the issue PDF
 is assembled for review and is neither part of the SIP nor produced by the
 pipeline -- otherwise a reader may reasonably assume issue PDFs are part of
 what Veridian receives, and ask why they are missing from the package.
+
+** DONE [#A] Harvest only editorial content: no translations, newsletters, or sponsored posts
+CLOSED: [2026-12-10 Thu]
+:PROPERTIES:
+:CUSTOM_ID: decision/harvest-exclusions
+:ASSIGNEES: Claude Code, Cliff
+:SOURCE: meeting/2026-12-10
+:DISPOSITION: adopt
+:END:
+The first article of the assembled 2026-01-13 review issue was a Spanish
+translation whose "read in English" link went to the site root.  Rohit then
+asked whether the Daily Newsletter belongs in assembled issues.  Rohit and
+Cliff have established that generated issues must not contain links to
+promos.
+
+**** Decision
+[2026-12-10 Thu] The CEO client excludes, at harvest, any article carrying
+one of the tags in ~CeoClient.EXCLUDED_TAGS~ (matched case-insensitively on
+tag name or slug).  Excluded articles never enter a PIP.
+
+| Tag(s)                                   | Reason                  |
+|------------------------------------------+-------------------------|
+| spanish, español, spanish-translation    | non-English translation |
+| newsletter                               | newsletter promo        |
+| sponsored                                | sponsored content       |
+
+Each skip is logged at INFO with its reason.
+
+**** Analysis
+- *Language.*  CEO has no language field; translations are identified only
+  by tags, applied inconsistently.  Of the six Spanish articles in the
+  January--February 2026 sample, all carry ~español~, four ~spanish~, two
+  ~spanish-translation~.  Any one excludes, but a translation carrying none
+  of them would pass.  Whether the Prince has a tagging convention, and
+  whether other languages occur, is unconfirmed.
+- *Newsletters.*  29 items in the sample (Daily Newsletter, The Prospector,
+  BREAKING alerts) all carry the ~newsletter~ tag.  Each is a stub: 11 have
+  empty bodies, the rest under 175 characters, with a ~promo_url~ pointing
+  to Mailchimp.  The archived copy would be a pointer to an external service,
+  unconnected to any article in the issue (the 2026-01-13 newsletter's
+  summary describes the Epstein story, but nothing links them), and it
+  assumes the issue is a daily one.  Cliff had already discouraged including
+  it because it complicates harvesting and ordering.
+- *Sponsored content.*  Checking for promos turned up 12 paid posts tagged
+  ~sponsored~ (crypto, slot games, follower-buying), each ending "editorial
+  staff do not edit or otherwise review sponsored content".  They are
+  promos in the sense Rohit means, and were not part of the question asked.
+  Excluded under the same rule.
+- *~promo_url~ is not the signal.*  It also appears on six non-newsletter
+  items (crosswords, a budget tracker, the Commencement issue), which are
+  editorial.  The HTML templates never render CEO metadata, so ~promo_url~
+  does not reach the output; a test now guards that.  The exclusion is
+  therefore by tag, not by presence of ~promo_url~.
+- *Links in the 2026-01-13 issue.*  After exclusion, the review PDF's only
+  links are five in-text references to other dailyprincetonian.com
+  articles.  Body links across the sample are overwhelmingly editorial
+  (sources, cross-references, social posts), so no general link stripping
+  was added.
+
+**** Open questions
+- Does "no links to promos" extend to in-text links to Prince-owned
+  interactive pages (~projects.dailyprincetonian.com~, ~crossword.~)?
+  22 links to ~projects.~ occur in article bodies; they are editorial
+  references, so left alone, but this is Rohit's call.
+- Previously harvested PIPs predate this rule.  Only 2026-01-13 has been
+  re-harvested; the other dates must be before any further sample set goes
+  out.
+- If the archive later wants newsletters, re-adding them as a configurable
+  option is easier than removing them from SIPs already ingested.

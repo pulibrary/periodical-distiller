@@ -435,8 +435,55 @@ def _tagged(record, record_id, *tag_names):
     return r
 
 
-class TestCeoClientEnglishOnly:
-    """fetch() skips Spanish translations."""
+class TestCeoClientExclusions:
+    """fetch() skips Spanish translations, newsletters and sponsored content."""
+
+    @pytest.mark.parametrize(
+        "tags",
+        [
+            ("newsletter",),
+            ("Newsletter", "Top Stories"),
+            ("sponsored",),
+            ("news", "Sponsored"),
+        ],
+    )
+    def test_promo_tags_excluded(self, ceo_config, sample_ceo_record, tags):
+        client = CeoClient(ceo_config)
+        english = _tagged(sample_ceo_record, "en1", "news")
+        promo = _tagged(sample_ceo_record, "pr1", *tags)
+
+        mock_http_client = MagicMock()
+        mock_http_client.request.return_value = make_ceo_response([promo, english])
+        client._client = mock_http_client
+
+        assert [i["id"] for i in client.fetch(validate=False)] == ["en1"]
+
+    def test_promo_url_alone_does_not_exclude(self, ceo_config, sample_ceo_record):
+        """Crosswords and interactives carry promo_url but are kept (not rendered)."""
+        client = CeoClient(ceo_config)
+        record = _tagged(sample_ceo_record, "cw1", "news")
+        record["metadata"] = [{"label": "promo_url", "value": "https://crossword.example/x"}]
+
+        mock_http_client = MagicMock()
+        mock_http_client.request.return_value = make_ceo_response([record])
+        client._client = mock_http_client
+
+        assert len(client.fetch(validate=False)) == 1
+
+    def test_exclusion_logged_with_reason(self, ceo_config, sample_ceo_record, caplog):
+        import logging
+
+        client = CeoClient(ceo_config)
+        mock_http_client = MagicMock()
+        mock_http_client.request.return_value = make_ceo_response(
+            [_tagged(sample_ceo_record, "pr1", "newsletter")]
+        )
+        client._client = mock_http_client
+
+        with caplog.at_level(logging.INFO, logger="periodical_distiller.clients.ceo_client"):
+            client.fetch(validate=False)
+
+        assert any("pr1" in m and "newsletter promo" in m for m in caplog.messages)
 
     @pytest.mark.parametrize(
         "tags",

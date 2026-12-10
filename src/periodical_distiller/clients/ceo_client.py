@@ -19,7 +19,9 @@ class CeoClient(Client):
 
     Fetches article content from the Daily Princetonian's CEO API,
     validating responses against the CeoItem schema. Uses the section
-    endpoint with client-side date filtering.
+    endpoint with client-side date filtering.  Only English-language
+    articles are returned; Spanish translations are skipped (see
+    ``NON_ENGLISH_TAGS``).
 
     Example:
         config = {"base_url": "https://www.dailyprincetonian.com"}
@@ -29,6 +31,12 @@ class CeoClient(Client):
 
     API_PATH = "/search.json"
     DEFAULT_PER_PAGE = 100
+
+    # CEO has no language field.  Spanish translations of English articles
+    # are marked only by editorial tags, applied inconsistently (of six
+    # translations in the January 2026 sample, all carry "español", four
+    # "spanish", two "spanish-translation"), so any one of them excludes.
+    NON_ENGLISH_TAGS = frozenset({"spanish", "español", "spanish-translation"})
 
     def fetch(
         self,
@@ -79,6 +87,13 @@ class CeoClient(Client):
                 if "headline" not in article:
                     continue
 
+                if self._is_non_english(article):
+                    logger.info(
+                        "Skipping article %s: tagged as non-English translation",
+                        article.get("id", "<unknown>"),
+                    )
+                    continue
+
                 pub_date = self._parse_published_date(article.get("published_at"))
                 if pub_date == date.min:
                     logger.warning(
@@ -112,6 +127,20 @@ class CeoClient(Client):
             return self._validate_items(all_items)
 
         return all_items
+
+    def _is_non_english(self, article: dict[str, Any]) -> bool:
+        """True if the article's tags mark it as a non-English translation."""
+        tags = article.get("tags")
+        if not isinstance(tags, list):
+            return False
+        for tag in tags:
+            if not isinstance(tag, dict):
+                continue
+            for key in ("name", "slug"):
+                value = tag.get(key)
+                if isinstance(value, str) and value.strip().lower() in self.NON_ENGLISH_TAGS:
+                    return True
+        return False
 
     def _parse_published_date(self, published_at: str | None) -> date:
         """Parse the published_at timestamp to a date."""

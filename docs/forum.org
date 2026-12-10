@@ -1325,3 +1325,176 @@ Out of scope for this pass: wiring ~masthead.html~ into
 for this yet -- ~masthead.html~ currently just sits at the SIP root,
 referenced only via ~SIPManifest.masthead_path~. Tracking here so it's not
 silently dropped if Veridian ingest needs it represented in METS.
+
+* DP Stakeholder Meeting — 2026-12-10
+
+** TODO [#A] Remove the historical staff-listing masthead (reverses #12)
+:PROPERTIES:
+:CUSTOM_ID: decision/remove-historical-masthead
+:ASSIGNEES: Claude Code, Cliff
+:SOURCE: meeting/2026-12-10
+:DISPOSITION: remove
+:REVERSES: feature/issue-12-historical-masthead
+:END:
+Rohit agreed to take masthead generation off the table.  This reverses
+~feature/issue-12-historical-masthead~ (GitHub issue #12), which included
+the editorial staff-listing page once per issue, matched to the board in
+office when the articles were published.
+
+Gating the next sample batch for Rohit, so do this before generating.
+
+**** Decision
+[2026-12-10 Thu] Remove it.  The masthead belongs to an older medium.  A
+printed periodical is produced by one editorial board at one moment, so a
+staff listing describes it accurately.  A born-digital issue here is
+assembled from articles created over a range of time, potentially spanning
+more than one board, so there is no single editorial staffing to record and
+the listing asserts something untrue about the issue.  Discussion with Lexy
+(archivist) suggests better ways to preserve the editorial record; those
+are hers and Esmé's to pursue, not the distiller's.
+
+The masthead *logo graphic* (~prince_logo_6-20-2020.svg~, added in PR #11
+for issue #10, sometimes called the banner) is a separate thing and
+*stays*.  It is branding on each article page, not an editorial record, and
+the argument above does not apply to it.
+
+The MOU records the staff-listing requirement; amending it is left to Esmé
+and Lexy.
+
+**** Fragility retired
+The removal also retires a cluster of known weaknesses documented in
+~feature/issue-12-historical-masthead~, all of them consequences of
+depending on the live site per issue:
+- The board index is scraped from the live link list, because the URL
+  scheme has no formula (recent years ~/page/{N}th-masthead~, older ones
+  vary, 2020 is a bare UUID slug).
+- That 2020 board is silently skipped: its slug doesn't match the href
+  pattern.
+- Board term dates are assumed to be January 1 of the year in the link
+  label, because no masthead page states real term dates.  Wrong for
+  articles published near an actual changeover.
+- Content extraction strips known chrome heuristically rather than using
+  real selectors, and was never smoke-tested against the live site.
+- Every issue in a batch run makes a network call to dailyprincetonian.com.
+
+The medium argument is the reason to remove it; this is a second,
+independent one.
+
+**** Scope
+Delete outright:
+- ~src/periodical_distiller/clients/masthead_client.py~
+- ~tests/test_masthead_client.py~
+- ~resources/templates/masthead.html.j2~
+
+Edit:
+- ~src/periodical_distiller/transformers/html_transformer.py~ --
+  ~_add_masthead~, the ~masthead_template_name~ and ~masthead_client~
+  constructor parameters, and the client wiring.  Keep
+  ~masthead_image_name~ and ~_copy_masthead_image~: those serve the logo.
+- ~src/schemas/sip.py~ -- ~masthead_path~
+- ~src/periodical_distiller/clients/__init__.py~ -- the export
+- ~tests/test_html_transformer.py~, ~tests/conftest.py~ -- masthead fixtures
+  and tests
+
+Leave alone: ~resources/images/prince_logo_6-20-2020.svg~ and the logo
+rules in ~resources/templates/article.html.j2~ and
+~resources/stylesheets/article.css~.
+
+Also closes ~pending/masthead-mets-integration~, which tracked wiring
+~masthead.html~ into the METS structMap: there will be no ~masthead.html~.
+
+** Student editors' role in styling, layout, and configuration
+:PROPERTIES:
+:CUSTOM_ID: strawberry/student-styling
+:ASSIGNEES: Cliff
+:SOURCE: meeting/2026-12-10
+:END:
+Rohit again suggested that the Prince's student editors should have a role
+in styling and layout, the order of articles, and other configuration.  He
+remains vague about the shape of it.  A new student CTO starts in January
+(a one-year position); that conversation is the place to settle it.
+
+Cliff's proposal: the students own the CSS and the Jinja templates.
+
+**** Analysis
+The seam already exists in the class and is unreachable from outside.
+~HTMLTransformer.__init__~ accepts ~templates_dir~, ~stylesheets_dir~ and
+~images_dir~, each defaulting to the package's ~resources/~.  Both call
+sites construct ~HTMLTransformer()~ with no arguments
+(~cli.py~ and ~pipeline/orchestrator.py~), and no CLI option exposes any of
+them.  Making student-owned styling possible is therefore a small piece of
+work -- add the options, thread them through the orchestrator -- not a
+redesign.
+
+"Order of articles" is a different surface and should not be conflated with
+styling.  Ordering and clustering is a property of the PIP (see
+~design.org~: the PIP holds "information about how the records should be
+ordered or clustered"), not of a template.  Giving students control of it
+means a configuration input to the aggregator, not a Jinja file.
+
+**** Open questions
+- *Where do student-owned files live?*  ~resources/templates/~ is inside
+  the Python package today, so changing a stylesheet means editing the
+  distiller and opening a PR against it.  Students should be able to
+  restyle without touching the pipeline, and a yearly CTO turnover
+  shouldn't churn this repo's history.  A separate repo they own, checked
+  out and pointed at, is the obvious candidate.
+- *Rendering provenance.*  If styling changes every year, an issue distilled in
+  2027 and re-distilled in 2029 yields different PDFs, different page
+  images, and therefore different ALTO coordinates, from identical source
+  articles.  For an archive that matters.  The natural answer is to record
+  which template and stylesheet version produced a SIP, in the METS.  Worth
+  settling early: it bounds how freely the students can restyle, and it is
+  expensive to retrofit.
+- *How much configuration?*  Styling and ordering are tractable.  "Other
+  configuration" is not yet defined and should be, before it becomes a
+  standing expectation.
+
+** TODO [#B] Issue assembly is a review artifact, not a pipeline stage
+:PROPERTIES:
+:CUSTOM_ID: decision/issue-pdf-review-artifact
+:ASSIGNEES: Claude Code, Cliff
+:SOURCE: meeting/2026-12-10
+:DISPOSITION: adopt
+:END:
+Rohit wants full-issue PDFs to review.  The pipeline produces one
+~article.pdf~ per article inside the SIP and nothing merges them; the
+full-issue PDFs sent to the editorial board in August 2026 were assembled
+outside the repo by means that were never committed.
+
+**** Decision
+[2026-12-10 Thu] Add an issue-assembly step to the sampler, not to the
+pipeline.  Assembly of full issues happens at Veridian ingest; the
+distiller's output is the SIP.  A merged PDF is therefore a convenience for
+human review, and treating it as a pipeline stage would misrepresent what
+the system delivers.
+
+Consequences:
+- Not in ~pipeline/orchestrator.py~, not in ~pipeline/filters/~, not in the
+  SIP.
+- Never written inside a sealed SIP directory: sealing implies integrity,
+  and the METS ~fileSec~ describes exactly the files present.
+- Output goes to a separate review directory (~./workspace/review/~).
+- A new standalone script, following ~report-sip-sizes.py~:
+  ~src/periodical_distiller/assemble-issue-pdf.py~.
+
+**** Analysis
+Reading order is already settled and should not be reinvented.
+~mets_compiler.py~ enumerates ~sip_manifest.articles~ (lines 186 and 351)
+to set both the ~ORDER~ attribute and the logical structMap sequence, so
+the manifest's article order *is* the issue's reading order.  An assembler
+that uses it shows the same sequence Veridian will build at ingest.
+
+Article titles are not available in the SIP manifest: ~SIPArticle~ carries
+only ~ceo_id~, ~html_path~, ~pdf_path~, ~mods_path~ and ~pages~.  For a
+cover page or PDF bookmarks, read titles from each article's MODS file, or
+from the ~LABEL~ on the METS logical structMap div, which
+~mets_compiler.py~ already populates from MODS.
+
+~pymupdf~ is already a dependency (~fitz.open()~ + ~insert_pdf()~).
+
+**** Note for reviewers
+Any documentation accompanying a sample set should say that the issue PDF
+is assembled for review and is neither part of the SIP nor produced by the
+pipeline -- otherwise a reader may reasonably assume issue PDFs are part of
+what Veridian receives, and ask why they are missing from the package.

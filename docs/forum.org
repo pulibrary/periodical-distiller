@@ -1035,6 +1035,57 @@ Key open questions (to be developed as items when the phase begins):
 - How is template/stylesheet selection made configurable per source?
 - How is multi-source pipeline configuration managed?
 
+*** How to handle the split between the Daily Princetonian and Strawberry tracks
+:PROPERTIES:
+:CUSTOM_ID: strawberry/two-tracks
+:ASSIGNEES: Cliff
+:SOURCE: chat/2026-12-09
+:DISPOSITION: document
+:END:
+This repo carries two tracks: an active one (converting the Daily
+Princetonian's born-digital data into Veridian-ingestible issues) and a
+latent one (a general-purpose system for Project Strawberry).  How should
+the split be handled?
+
+**** Research
+Options considered:
+1. One repo, DP-first.  Ship the Princetonian workflow; keep Strawberry
+   items here as a parking lot; defer abstraction until a second source
+   exists.
+2. One repo, refactor now into a core plus a CEO3 source package.
+3. Two repos: ~periodical-distiller~ for the Princetonian tool, and
+   ~strawberry~ for discussion and design until a second source exists.
+
+The real seam is the SIP, not the aggregators.  Strawberry's own analysis
+(~docs/analysis.org~ in the strawberry repo) centers on scanned material
+(images, then OCR, then ALTO); the Princetonian path is born-digital
+(CMS, then HTML, then PDF, then ALTO).  The front ends have little in
+common.  What they share is the back end: a validated SIP (articles,
+pages, ALTO, MODS, METS) and the Veridian target.  If the system is ever
+generalized, the SIP schema is the natural contract.
+
+**** Analysis
+Rough survey of ~src/~ at a6180c9 (grep, so docstring mentions count):
+- CEO3-specific: ~clients/ceo_client.py~, ~clients/masthead_client.py~,
+  ~aggregators/pip_aggregator.py~, ~aggregators/media_downloader.py~,
+  ~transformers/html_transformer.py~, ~transformers/mods_transformer.py~,
+  ~schemas/ceo_item.py~.  "ceo" appears in about 25 files under ~src/~.
+- Probably reusable: ~pipeline/plumbing.py~, ~compilers/mets_compiler.py~,
+  the SIP schemas, and the PDF-to-ALTO and PDF-to-JPEG transformers.
+  "veridian" appears in about 10 files.
+- The unwired ~Article~, ~Issue~ and ~Page~ dataclasses are already
+  reserved for Strawberry (see ~review/dead-domain-objects~).
+
+Not decided: whether to group the CEO3-specific modules under a single
+subpackage, so that the source-specific code is visible in the layout
+without changing behavior.
+
+**** Decision
+[2026-12-09 Wed] Go with option 1: Daily Princetonian first.  Cliff meets
+with the DP stakeholders on 2026-12-10 and will have a better sense of what
+remains on their agenda afterward.  Strawberry items stay in this section
+until then; no refactoring toward a general system for now.
+
 * Pending (blocked on Veridian response)
 
 ** DONE [#B] Confirm FLocat href format with Veridian

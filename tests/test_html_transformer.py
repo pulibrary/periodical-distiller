@@ -548,6 +548,21 @@ class TestHTMLTransformerTransform:
         assert "January 29, 2026" in content
         assert "John Doe" in content
 
+    def test_transform_does_not_render_promo_url(self, sample_pip_structure, tmp_path):
+        """A CEO promo_url metadata entry never reaches the article HTML."""
+        record_path = sample_pip_structure / "articles" / "12345" / "ceo_record.json"
+        record = json.loads(record_path.read_text())
+        record["metadata"].append(
+            {"label": "promo_url", "value": "https://mailchi.mp/example/promo"}
+        )
+        record_path.write_text(json.dumps(record))
+        sip_dir = tmp_path / "sips" / "2026-01-29"
+
+        HTMLTransformer().transform(sample_pip_structure, sip_dir)
+
+        html = (sip_dir / "articles" / "12345" / "article.html").read_text()
+        assert "mailchi.mp" not in html
+
     def test_transform_copies_images(self, sample_pip_structure, tmp_path):
         """transform() copies article images to SIP."""
         sip_dir = tmp_path / "sips" / "2026-01-29"

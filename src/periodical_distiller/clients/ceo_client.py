@@ -20,8 +20,8 @@ class CeoClient(Client):
     Fetches article content from the Daily Princetonian's CEO API,
     validating responses against the CeoItem schema. Uses the section
     endpoint with client-side date filtering.  Only English-language
-    articles are returned; Spanish translations are skipped (see
-    ``NON_ENGLISH_TAGS``).
+    articles are returned; Spanish translations, newsletters and sponsored
+    content are skipped (see ``EXCLUDED_TAGS``).
 
     Example:
         config = {"base_url": "https://www.dailyprincetonian.com"}
@@ -32,11 +32,24 @@ class CeoClient(Client):
     API_PATH = "/search.json"
     DEFAULT_PER_PAGE = 100
 
-    # CEO has no language field.  Spanish translations of English articles
-    # are marked only by editorial tags, applied inconsistently (of six
-    # translations in the January 2026 sample, all carry "español", four
-    # "spanish", two "spanish-translation"), so any one of them excludes.
-    NON_ENGLISH_TAGS = frozenset({"spanish", "español", "spanish-translation"})
+    # What the archive does not harvest, keyed by the CEO tag that marks it.
+    # Matched case-insensitively against tag name and slug; the value is the
+    # reason, logged when an article is skipped.
+    #
+    # CEO has no language field.  Spanish translations are marked only by
+    # editorial tags, applied inconsistently (of six translations in the
+    # January 2026 sample, all carry "español", four "spanish", two
+    # "spanish-translation"), so any one of them excludes.
+    EXCLUDED_TAGS: dict[str, str] = {
+        "spanish": "non-English translation",
+        "español": "non-English translation",
+        "spanish-translation": "non-English translation",
+        # Stubs that point to Mailchimp; also covers The Prospector and
+        # BREAKING alerts.  Issues must not carry links to promos.
+        "newsletter": "newsletter promo",
+        # Paid posts (crypto, gambling, follower-buying), not journalism.
+        "sponsored": "sponsored content",
+    }
 
     def fetch(
         self,
@@ -87,10 +100,10 @@ class CeoClient(Client):
                 if "headline" not in article:
                     continue
 
-                if self._is_non_english(article):
+                exclusion = self._exclusion_reason(article)
+                if exclusion is not None:
                     logger.info(
-                        "Skipping article %s: tagged as non-English translation",
-                        article.get("id", "<unknown>"),
+                        "Skipping article %s: %s", article.get("id", "<unknown>"), exclusion
                     )
                     continue
 
@@ -128,19 +141,21 @@ class CeoClient(Client):
 
         return all_items
 
-    def _is_non_english(self, article: dict[str, Any]) -> bool:
-        """True if the article's tags mark it as a non-English translation."""
+    def _exclusion_reason(self, article: dict[str, Any]) -> str | None:
+        """Return why the article is excluded from harvest, or None to keep it."""
         tags = article.get("tags")
         if not isinstance(tags, list):
-            return False
+            return None
         for tag in tags:
             if not isinstance(tag, dict):
                 continue
             for key in ("name", "slug"):
                 value = tag.get(key)
-                if isinstance(value, str) and value.strip().lower() in self.NON_ENGLISH_TAGS:
-                    return True
-        return False
+                if isinstance(value, str):
+                    reason = self.EXCLUDED_TAGS.get(value.strip().lower())
+                    if reason is not None:
+                        return reason
+        return None
 
     def _parse_published_date(self, published_at: str | None) -> date:
         """Parse the published_at timestamp to a date."""

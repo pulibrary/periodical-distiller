@@ -1328,7 +1328,8 @@ silently dropped if Veridian ingest needs it represented in METS.
 
 * DP Stakeholder Meeting — 2026-12-10
 
-** TODO [#A] Remove the historical staff-listing masthead (reverses #12)
+** DONE [#A] Remove the historical staff-listing masthead (reverses #12)
+CLOSED: [2026-12-10 Thu]
 :PROPERTIES:
 :CUSTOM_ID: decision/remove-historical-masthead
 :ASSIGNEES: Claude Code, Cliff
@@ -1403,6 +1404,16 @@ rules in ~resources/templates/article.html.j2~ and
 Also closes ~pending/masthead-mets-integration~, which tracked wiring
 ~masthead.html~ into the METS structMap: there will be no ~masthead.html~.
 
+**** Implementation
+[2026-12-10 Thu] Deleted ~masthead_client.py~, ~test_masthead_client.py~,
+~masthead.html.j2~.  Removed ~_add_masthead~ and the ~masthead_template_name~
+/ ~masthead_client~ parameters from ~HTMLTransformer~; ~SIPManifest.masthead_path~;
+the ~clients/__init__.py~ export; the ~conftest.py~ network stub; and
+~TestHTMLTransformerMasthead~.  Logo code and assets untouched.  Full suite
+passes.  Closes ~pending/masthead-mets-integration~ (no ~masthead.html~ exists).
+Note: existing SIPs under ~workspace/sips/~ still contain ~masthead.html~ and
+should be regenerated before the next sample batch.
+
 ** Student editors' role in styling, layout, and configuration
 :PROPERTIES:
 :CUSTOM_ID: strawberry/student-styling
@@ -1450,7 +1461,8 @@ means a configuration input to the aggregator, not a Jinja file.
   configuration" is not yet defined and should be, before it becomes a
   standing expectation.
 
-** TODO [#B] Issue assembly is a review artifact, not a pipeline stage
+** DONE [#B] Issue assembly is a review artifact, not a pipeline stage
+CLOSED: [2026-12-10 Thu]
 :PROPERTIES:
 :CUSTOM_ID: decision/issue-pdf-review-artifact
 :ASSIGNEES: Claude Code, Cliff
@@ -1492,6 +1504,14 @@ from the ~LABEL~ on the METS logical structMap div, which
 ~mets_compiler.py~ already populates from MODS.
 
 ~pymupdf~ is already a dependency (~fitz.open()~ + ~insert_pdf()~).
+
+**** Implementation
+[2026-12-10 Thu] ~src/periodical_distiller/assemble-issue-pdf.py~ (new):
+merges each SIP's ~article.pdf~ files in ~sip_manifest.articles~ order with
+pymupdf, bookmarks each article by its MODS title (fallback ~Article {ceo_id}~),
+writes ~./workspace/review/{date}-issue.pdf~.  Accepts optional dates,
+~--sip-dir~, ~--review-dir~.  Never writes inside a SIP.  Tests in
+~tests/test_assemble_issue_pdf.py~; smoke-tested on the 2026-01-13 SIP.
 
 **** Note for reviewers
 Any documentation accompanying a sample set should say that the issue PDF

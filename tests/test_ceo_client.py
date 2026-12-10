@@ -418,6 +418,76 @@ class TestCeoClientDateMinSkip:
         assert mock_http_client.request.call_count == 2
 
 
+def _tagged(record, record_id, *tag_names):
+    r = record.copy()
+    r["id"] = record_id
+    r["ceo_id"] = record_id
+    r["tags"] = [
+        {
+            "id": str(i),
+            "uuid": f"tag-{i}",
+            "name": name,
+            "slug": name.lower(),
+            "ceo_id": str(i),
+        }
+        for i, name in enumerate(tag_names)
+    ]
+    return r
+
+
+class TestCeoClientEnglishOnly:
+    """fetch() skips Spanish translations."""
+
+    @pytest.mark.parametrize(
+        "tags",
+        [
+            ("news", "Español"),
+            ("news", "Spanish"),
+            ("news", "spanish-translation"),
+            ("news", "spanish", "español", "spanish-translation"),
+        ],
+    )
+    def test_spanish_tags_excluded(self, ceo_config, sample_ceo_record, tags):
+        client = CeoClient(ceo_config)
+        english = _tagged(sample_ceo_record, "en1", "news", "alumni")
+        spanish = _tagged(sample_ceo_record, "es1", *tags)
+
+        mock_http_client = MagicMock()
+        mock_http_client.request.return_value = make_ceo_response([spanish, english])
+        client._client = mock_http_client
+
+        items = client.fetch(validate=False)
+
+        assert [i["id"] for i in items] == ["en1"]
+
+    def test_untagged_article_kept(self, ceo_config, sample_ceo_record):
+        client = CeoClient(ceo_config)
+        record = sample_ceo_record.copy()
+        record["tags"] = None
+
+        mock_http_client = MagicMock()
+        mock_http_client.request.return_value = make_ceo_response([record])
+        client._client = mock_http_client
+
+        assert len(client.fetch(validate=False)) == 1
+
+    def test_limit_counts_only_english(self, ceo_config, sample_ceo_record):
+        client = CeoClient(ceo_config)
+        records = [
+            _tagged(sample_ceo_record, "es1", "español"),
+            _tagged(sample_ceo_record, "en1", "news"),
+            _tagged(sample_ceo_record, "en2", "news"),
+        ]
+
+        mock_http_client = MagicMock()
+        mock_http_client.request.return_value = make_ceo_response(records)
+        client._client = mock_http_client
+
+        items = client.fetch(limit=2, validate=False)
+
+        assert [i["id"] for i in items] == ["en1", "en2"]
+
+
 class TestCeoClientContextManager:
     """Tests for CeoClient context manager usage."""
 

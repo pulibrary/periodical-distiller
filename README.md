@@ -35,6 +35,30 @@ cd periodical-distiller
 pdm install
 ```
 
+### macOS: native libraries for WeasyPrint
+
+The PDF transformer uses [WeasyPrint](https://weasyprint.org/), which loads
+cairo, pango, and gobject at run time through the system's dynamic linker.
+On macOS these come from Homebrew, in a location the linker does not search
+by default, so WeasyPrint raises a `cannot load library` error on import.
+
+Install them and point the linker at them:
+
+```sh
+brew install cairo pango gdk-pixbuf libffi
+export DYLD_FALLBACK_LIBRARY_PATH="/opt/homebrew/lib${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
+```
+
+Add the `export` to your shell profile to make it permanent, and open a new
+terminal (or re-source the profile) before running `pdm` — a shell started
+earlier will not have the variable, and WeasyPrint fails the same way as if
+it were never set.
+
+On Apple silicon Homebrew installs to `/opt/homebrew`; on Intel Macs use
+`/usr/local/lib` instead.
+
+Linux needs no equivalent step, which is why CI does not hit this.
+
 ## Architecture
 
 ```

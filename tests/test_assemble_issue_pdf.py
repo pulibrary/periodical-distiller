@@ -13,8 +13,7 @@ assemble = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(assemble)
 
 MODS = (
-    '<mods xmlns="http://www.loc.gov/mods/v3">'
-    "<titleInfo><title>{title}</title></titleInfo></mods>"
+    '<mods xmlns="http://www.loc.gov/mods/v3"><titleInfo><title>{title}</title></titleInfo></mods>'
 )
 
 

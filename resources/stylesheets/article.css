@@ -163,6 +163,25 @@ figure img {
     display: inline-block;
 }
 
+.embed-placeholder {
+    margin: 0.5cm 0;
+    padding: 0.2cm 0.5cm;
+    border: 1px solid #ddd;
+    text-align: center;
+    font-size: 10pt;
+    color: #444;
+    page-break-inside: avoid;
+}
+
+.embed-placeholder p {
+    margin: 0.1cm 0;
+}
+
+.embed-placeholder .credit {
+    font-size: 9pt;
+    color: #666;
+}
+
 .footnotes {
     margin-top: 1cm;
     padding-top: 0.5cm;

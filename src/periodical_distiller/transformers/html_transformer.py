@@ -9,7 +9,9 @@ import logging
 import re
 import shutil
 from datetime import date
+from html import escape
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 
 from jinja2 import Environment, FileSystemLoader, Template
 
@@ -192,6 +194,8 @@ class HTMLTransformer(PIPTransformer):
             ceo_id,
         )
 
+        content = self._replace_instagram_embeds(content)
+
         # Convert external links to inline footnote markers. Abstract is
         # processed first (it renders above the body) so numbering stays
         # sequential across the whole article.
@@ -358,6 +362,76 @@ class HTMLTransformer(PIPTransformer):
             if chart_div.tag != "div" or chart_div.get("class") != "chart-image":
                 continue
             replace_or_remove(figure, chart_div)
+
+        return serialize_fragment(container).strip()
+
+    def _replace_instagram_embeds(self, content: str) -> str:
+        """Replace Instagram embeds with a compact "not captured" placeholder.
+
+        CEO3 stores Instagram's own embed markup: a ``<blockquote
+        class="instagram-media">`` whose body is a loading skeleton (grey
+        bars, a logo, percentage-based padding) that Instagram's script would
+        replace with the live post.  Rendered statically, the skeleton fills
+        about half a page.  The post itself cannot be captured, so the embed
+        is replaced by a short note that keeps the credit line and links to
+        the post (as an endnote, via ``extract_footnotes``).
+
+        Args:
+            content: HTML content with potential Instagram embeds
+
+        Returns:
+            Content with each Instagram embed replaced by a placeholder
+        """
+        if not content:
+            return ""
+
+        container = parse_fragment(content)
+        embeds = container.xpath(
+            './/blockquote[contains(concat(" ", normalize-space(@class), " "),'
+            ' " instagram-media ")]'
+        )
+        if not embeds:
+            return content
+
+        for blockquote in embeds:
+            permalink = blockquote.get("data-instgrm-permalink", "")
+            parts = urlsplit(permalink)
+            # Drop the embed-tracking query (utm_source=ig_embed, ...).
+            permalink = urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+
+            credit = ""
+            for p in blockquote.iter("p"):
+                text = " ".join(p.text_content().split())
+                if text:
+                    credit = text
+
+            label = "Instagram post not captured"
+            label_html = (
+                f'<a href="{escape(permalink, quote=True)}">{label}</a>'
+                if parts.netloc
+                else label
+            )
+            credit_html = f'<p class="credit">{escape(credit)}</p>' if credit else ""
+            replacement = parse_fragment(
+                f'<div class="embed-placeholder"><p>{label_html}</p>{credit_html}</div>'
+            )[0]
+
+            # Replace the surrounding <figure><div class="embed-code"> too, when
+            # the blockquote is all they contain.
+            target = blockquote
+            parent = blockquote.getparent()
+            if (
+                parent is not None
+                and parent.tag == "div"
+                and parent.get("class") == "embed-code"
+                and len(parent) == 1
+            ):
+                grand = parent.getparent()
+                if grand is not None and grand.tag == "figure" and len(grand) == 1:
+                    target = grand
+                else:
+                    target = parent
+            replace_or_remove(target, replacement)
 
         return serialize_fragment(container).strip()
 

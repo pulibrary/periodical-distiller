@@ -1587,3 +1587,105 @@ Each skip is logged at INFO with its reason.
   out.
 - If the archive later wants newsletters, re-adding them as a configurable
   option is easier than removing them from SIPs already ingested.
+
+* Reviewer Observations — 2026-12
+
+** Emojis render oddly in review PDFs
+:PROPERTIES:
+:CUSTOM_ID: review/issue-26-emoji-rendering
+:ASSIGNEES: Cliff, Claude Code
+:SOURCE: github/issue-26
+:END:
+GitHub issue #26.  Lexy deGraffenreid, reviewing the assembled review issue
+PDFs, reports that emojis render with a shadow elongating the glyph behind
+it, at times obscuring the text (2026-01-19 p. 18, 2026-01-24 p. 5,
+2026-01-27 p. 22).  She says it is not a dealbreaker unless it impairs
+mark-up or screen-reader access to the text.
+
+**** Analysis
+[2026-12-17 Thu] Not reproduced.  Rendering the same pages with MuPDF, the
+emoji in the embedded tweet on the 2026-01-19 review PDF (😳 🐯 🏀) are clean
+at 110 and 500 DPI, so the shadow most likely comes from Lexy's PDF viewer.
+Her viewer is unconfirmed.
+
+Cause (likely): the PDFs embed ~Apple Color Emoji~ as a Type0 bitmap
+(sbix) font; ~fc-list~ shows it is the only emoji font on the processing
+machine.  Several PDF viewers render embedded colour-bitmap fonts badly,
+typically with a ghosted copy behind the glyph.
+
+What is and is not affected:
+- *Page JPEGs in the SIP: not affected.* ~ImageTransformer~ rasterizes each
+  ~article.pdf~ page with MuPDF at 150 DPI on the processing machine
+  (~image_transformer.py~), so the pixels are fixed at build time.  The
+  2026-01-19 ~articles/73564/003.jpg~ emoji are clean.
+- *ALTO / text layer: not affected.* The PDF text extracts as
+  ~😳#GetStops[2] 🐯🏀~ and ~003.alto.xml~ carries the same characters, so
+  mark-up and screen-reader access to the text are intact.  Lexy's stated
+  concern does not apply; the defect is visual only.
+- *~article.pdf~ and the merged review PDFs: affected.* Every ~article.pdf~
+  embeds the same font, and the review PDFs are merged from them (by
+  ~assemble-issue-pdf.py~).  ~article.pdf~ is part of the SIP (~PDFGRP~, and
+  the ~fptr~ in each Article div), so the defect is in the delivered
+  package, not only in the review copies.  Whether Veridian serves
+  ~article.pdf~ to end users is unknown.
+
+Separate, latent risk: the emoji font is a property of the processing
+machine.  A Linux host with no emoji font would render tofu boxes in both
+the PDFs and the JPEGs -- a real archival defect, and a reproducibility
+problem for any re-distillation on a different machine.
+
+Not tested: a fix.  WeasyPrint does not load in the current checkout
+(~libgobject-2.0~ not found), so no re-render was attempted.  Candidates:
+(1) bundle/pin Noto Color Emoji (COLRv1, vector) and reference it from
+~article.css~; (2) replace emoji with inline images at HTML-transform time.
+Neither is verified to cure the shadow.
+
+Open questions:
+- Which PDF viewer did Lexy use?  (Confirms or refutes the viewer-artifact
+  explanation; trying the same PDF in another viewer is a quick check.)
+- Does Veridian expose ~article.pdf~ to readers?  (Richard Managh.)  If not,
+  the defect is confined to the review copies.
+- Is pinning an emoji font worth doing for reproducibility alone, regardless
+  of the shadow?
+
+**** Decision
+
+** Instagram post not captured
+:PROPERTIES:
+:CUSTOM_ID: review/issue-27-instagram-placeholder
+:ASSIGNEES: Cliff, Claude Code
+:SOURCE: github/issue-27
+:DISPOSITION: fix now
+:COMMIT: faf23e0
+:END:
+GitHub issue #27.  Lexy deGraffenreid notes that the Instagram post in the
+2026-01-24 issue (p. 3) is not captured.  She has no objection, given the
+issues with social media discussed earlier, and likes the placeholder: it
+is like web-archiving practice when content cannot be captured or was not
+crawled, because it records the context even though the content is absent.
+
+**** Analysis
+[2026-12-17 Thu] The "placeholder" is not designed: CEO3 stores Instagram's
+own embed markup, a ~blockquote.instagram-media~ whose body is a loading
+skeleton (grey bars, logo, "View this post on Instagram").  Its
+percentage-based padding (~19% 0~ and ~12.5% 0~) scales with page width and
+filled about half a page.  Only one harvested article (2026-01-24, 73580)
+contains an Instagram embed; tweets (24 articles) already render as plain
+text and are unaffected.
+
+**** Decision
+[2026-12-17 Thu] Keep the placeholder, since the reviewer values it, but
+make it much smaller.  The post itself stays uncaptured.
+
+**** Implementation
+[2026-12-17 Thu] ~HTMLTransformer._replace_instagram_embeds~ replaces each
+embed (and its ~figure~ / ~embed-code~ wrapper) with a small bordered
+~.embed-placeholder~: "Instagram post not captured", the credit line, and
+the post permalink as one endnote via ~extract_footnotes~.  The
+~utm_source=ig_embed~ tracking query is stripped from the permalink.  The
+account-profile link, formerly its own endnote, is dropped; the credit text
+still names the account.  Rendered placeholder is about 5% of a page.
+CSS added to ~article.css~ and the template's inline fallback.  5 tests in
+~TestHTMLTransformerInstagramEmbeds~; full suite 505 passed.  Existing SIPs
+and review PDFs for 2026-01-24 still hold the old placeholder and must be
+regenerated before the next sample set.

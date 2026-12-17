@@ -427,7 +427,10 @@ class HTMLTransformer(PIPTransformer):
                 and len(parent) == 1
             ):
                 grand = parent.getparent()
-                target = grand if grand is not None and grand.tag == "figure" and len(grand) == 1 else parent
+                if grand is not None and grand.tag == "figure" and len(grand) == 1:
+                    target = grand
+                else:
+                    target = parent
             replace_or_remove(target, replacement)
 
         return serialize_fragment(container).strip()

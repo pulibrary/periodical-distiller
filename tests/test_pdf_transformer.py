@@ -928,3 +928,64 @@ class TestPDFTransformerStylesheet:
         assert manifest.articles[0].pdf_path is not None
         pdf_path = sip_dir / "articles" / "12345" / "article.pdf"
         assert pdf_path.exists()
+
+
+class TestPDFTransformerEmojiFont:
+    """Emoji must render from the bundled font, not a host-dependent system font."""
+
+    @staticmethod
+    def _sip_with_emoji(tmp_path):
+        sip_dir = tmp_path / "sips" / "2026-01-29"
+        article_dir = sip_dir / "articles" / "12345"
+        article_dir.mkdir(parents=True)
+        (article_dir / "article.html").write_text(
+            '<html><head><meta charset="utf-8"></head>'
+            "<body><p>whew \U0001f633 #GetStops \U0001f42f\U0001f3c0</p></body></html>",
+            encoding="utf-8",
+        )
+        manifest = SIPManifest(
+            id="2026-01-29",
+            pip_id="2026-01-29",
+            articles=[SIPArticle(ceo_id="12345", html_path="articles/12345/article.html")],
+        )
+        (sip_dir / "sip-manifest.json").write_text(manifest.model_dump_json(indent=2))
+        return sip_dir
+
+    def test_bundled_font_is_present(self):
+        from periodical_distiller.transformers.pdf_transformer import (
+            EMOJI_FONT_FILE,
+            FONTS_DIR,
+        )
+
+        assert (FONTS_DIR / EMOJI_FONT_FILE).exists()
+
+    def test_pdf_embeds_noto_color_emoji_not_system_font(self, tmp_path):
+        import fitz
+
+        sip_dir = self._sip_with_emoji(tmp_path)
+
+        manifest = PDFTransformer().transform(sip_dir)
+
+        assert not manifest.validation_errors
+        doc = fitz.open(str(sip_dir / "articles" / "12345" / "article.pdf"))
+        fonts = " ".join(f[3] for page in doc for f in page.get_fonts())
+        assert "Noto-Color-Emoji" in fonts
+        assert "Apple" not in fonts
+
+    def test_emoji_remain_in_text_layer(self, tmp_path):
+        import fitz
+
+        sip_dir = self._sip_with_emoji(tmp_path)
+        PDFTransformer().transform(sip_dir)
+
+        doc = fitz.open(str(sip_dir / "articles" / "12345" / "article.pdf"))
+        text = doc[0].get_text()
+        assert "\U0001f633" in text and "\U0001f42f" in text
+
+    def test_missing_font_file_falls_back_without_error(self, tmp_path):
+        sip_dir = self._sip_with_emoji(tmp_path)
+
+        manifest = PDFTransformer(fonts_dir=tmp_path / "no-fonts").transform(sip_dir)
+
+        assert not manifest.validation_errors
+        assert (sip_dir / "articles" / "12345" / "article.pdf").exists()

@@ -1719,3 +1719,71 @@ CSS added to ~article.css~ and the template's inline fallback.  5 tests in
 ~TestHTMLTransformerInstagramEmbeds~; full suite 505 passed.  Existing SIPs
 and review PDFs for 2026-01-24 still hold the old placeholder and must be
 regenerated before the next sample set.
+
+* Sample Batch Regeneration — 2026-12-17
+
+** DONE [#A] Regenerate SIPs and review PDFs, upload to Google Drive
+CLOSED: [2026-12-17 Thu]
+:PROPERTIES:
+:CUSTOM_ID: adhoc/sample-batch-regeneration-2026-12
+:ASSIGNEES: Claude Code, Cliff
+:SOURCE: adhoc
+:DISPOSITION: fix now
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-17 Thu]
+:END:
+Gating item for the next sample batch for Rohit, Lexy and Esmé.  Several
+changes since the last batch had left every existing SIP and review PDF
+stale: the masthead removal (~decision/remove-historical-masthead~), the
+harvest exclusions (~decision/harvest-exclusions~), the compact Instagram
+placeholder (#27, PR #28) and the bundled emoji font (#26, PR #29).
+
+**** Implementation
+[2026-12-17 Thu]
+- *PIPs.*  ~workspace/pips/~ holds 69 PIPs (2026-01-13 through 2026-08-10),
+  all harvested 2026-12-10, after the exclusion rule.  Checked all 358
+  articles: none carries a ~spanish~, ~español~, ~spanish-translation~,
+  ~newsletter~ or ~sponsored~ tag.  This closes the open question in
+  ~decision/harvest-exclusions~ about PIPs predating the rule, for the PIPs
+  in the workspace.
+- *SIPs.*  Moved the previous ~workspace/sips~ and
+  ~workspace/pipeline-workspace~ aside (~*.prev-2026-12-10~), because
+  ~generate-sips-from-pips.py~ skips dates whose zip exists, then reran it:
+  69 sealed, 0 failed, 0 warnings.  Verified: no ~masthead.html~, no font file
+  inside any SIP (the font is referenced from ~resources/~), compact Instagram
+  placeholder present in 2026-01-24, every manifest sealed with no
+  ~validation_errors~.
+- *Review PDFs.*  Reassembled all 69 with ~assemble-issue-pdf.py~
+  (previous set kept at ~workspace/review.prev-2026-12-10~).  None embeds
+  Apple Color Emoji; none contains the old Instagram skeleton.
+- *Drive.*  All under =Daily Princetonian= (parent ID ~0AAo2aQ3PUjo7Uk9PVA~):
+  - ~sips~, now ID ~1ujz2v8emL0lL-BKf9_6Vd1ut8R4JVe1E~ (the folder was
+    recreated 2026-07-22; the ID recorded earlier, ~1CNt_jBoGNerL4xEDDtemejlSKSDCLn0e~,
+    returns 404).  Uploaded 69 zips, 612 MiB; ~rclone check~ shows 0
+    differences.
+  - ~review~, new, ID ~1ZONk57NEeshU9wPu3Jf1fzihaFATiN3A~: 69 issue PDFs,
+    verified identical.  Kept apart from the SIPs, per
+    ~decision/issue-pdf-review-artifact~.
+- *Drive cleanup* (all to the Drive trash, recoverable for about 30 days):
+  deleted the 37 unzipped ~2026-*~ folders in ~sips~, and the two old 2026
+  zips with no PIP in the workspace, ~2026-02-14~ and ~2026-03-28~.  ~sips~
+  now holds exactly the 69 regenerated 2026 zips.
+
+**** Note for reviewers
+Per ~decision/issue-pdf-review-artifact~: the issue PDFs in ~review~ are
+assembled for review and are neither part of the SIP nor produced by the
+pipeline.  Say so when sharing the folder.
+
+**** Open
+- Drive ~sips~ still holds zips and folders for 2020--2025 from the earlier
+  batch, which predate the exclusion rule, the masthead removal, the
+  Instagram placeholder and the emoji font.  Whether they need regenerating
+  depends on which years the DP stakeholders want; their PIPs are no longer
+  in the workspace and would have to be re-harvested.
+- The ~review~ folder's sharing is inherited from =Daily Princetonian=; check
+  that Lexy and Rohit can open it.
+- Ask Lexy whether the emoji shadow (#26) is gone in the regenerated review
+  PDFs.
+- 2026-02-14 and 2026-03-28 were deleted from Drive and have no local PIP;
+  re-harvest if those issues are wanted.

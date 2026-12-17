@@ -1595,6 +1595,8 @@ Each skip is logged at INFO with its reason.
 :CUSTOM_ID: review/issue-26-emoji-rendering
 :ASSIGNEES: Cliff, Claude Code
 :SOURCE: github/issue-26
+:DISPOSITION: fix now
+:COMMIT: d998668
 :END:
 GitHub issue #26.  Lexy deGraffenreid, reviewing the assembled review issue
 PDFs, reports that emojis render with a shadow elongating the glyph behind
@@ -1648,7 +1650,35 @@ Open questions:
 - Is pinning an emoji font worth doing for reproducibility alone, regardless
   of the shadow?
 
+[2026-12-17 Thu] Prototype: with Noto Color Emoji 2.055 loaded via
+~@font-face~, WeasyPrint embeds the emoji as vector artwork and they render
+cleanly in MuPDF and macOS Quick Look (same engine as Preview).  The old
+PDF showed at most a faint smear on the tiger in Quick Look, so Lexy's
+shadow was not clearly reproduced; the font fix removes the host dependency
+but is not proven to cure her viewer.  The font file is 25 MB, 20 MB of it
+an ~SVG~ table that WeasyPrint draws from -- stripping it makes emoji render
+blank, so it cannot be slimmed.  Options: commit it, fetch on first run, or
+subset to the emoji seen so far.
+
 **** Decision
+[2026-12-17 Thu] Commit the font (option 1): reproducibility from a checkout
+matters more than 25 MB of history.
+
+**** Implementation
+[2026-12-17 Thu] ~resources/fonts/NotoColorEmoji-Regular.ttf~ (v2.055,
+unmodified, from google/fonts) with ~OFL.txt~ and a ~README.md~.
+~PDFTransformer~ declares it with ~@font-face~ through a ~FontConfiguration~
+shared by the ~CSS~ object and ~write_pdf~ (without the shared config the
+face is silently ignored and the host's emoji font is used).  The font is
+referenced from ~resources/~ and is not copied into SIPs.  ~article.css~
+and the template's inline fallback list ~'Noto Color Emoji'~ last in the
+~font-family~ stack.  A missing font file logs a warning and falls back to
+the system font.  4 tests in ~TestPDFTransformerEmojiFont~; full suite 504
+passed.  End to end on 2026-01-19: PDF embeds ~Noto-Color-Emoji~, no Apple
+font; page JPEG emoji clean; ALTO still carries the emoji; article PDF
+450 KB -> 122 KB; no font in the SIP.  Existing SIPs and review PDFs still
+hold Apple-font emoji and must be regenerated before the next sample set.
+Still open: confirm with Lexy that the shadow is gone.
 
 ** Instagram post not captured
 :PROPERTIES:

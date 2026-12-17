@@ -9,6 +9,7 @@ from pathlib import Path
 
 import fitz  # PyMuPDF
 from weasyprint import CSS, HTML
+from weasyprint.text.fonts import FontConfiguration
 
 from schemas.sip import SIPManifest, SIPPage
 
@@ -21,6 +22,9 @@ logger = logging.getLogger(__name__)
 # If this file is ever moved, the chain of .parent calls must be updated.
 PACKAGE_ROOT = Path(__file__).parent.parent.parent.parent
 STYLESHEETS_DIR = PACKAGE_ROOT / "resources" / "stylesheets"
+FONTS_DIR = PACKAGE_ROOT / "resources" / "fonts"
+EMOJI_FONT_FILE = "NotoColorEmoji-Regular.ttf"
+EMOJI_FONT_FAMILY = "Noto Color Emoji"
 
 
 class PDFTransformer(SIPTransformer):
@@ -45,6 +49,7 @@ class PDFTransformer(SIPTransformer):
         base_url: str | None = None,
         stylesheet_name: str = "article.css",
         stylesheets_dir: Path | None = None,
+        fonts_dir: Path | None = None,
     ):
         """Initialize the PDF transformer.
 
@@ -52,10 +57,12 @@ class PDFTransformer(SIPTransformer):
             base_url: Base URL for resolving relative paths (default: uses file:// URLs)
             stylesheet_name: Name of the CSS stylesheet file
             stylesheets_dir: Directory containing stylesheets (default: resources/stylesheets)
+            fonts_dir: Directory containing the bundled emoji font (default: resources/fonts)
         """
         self.base_url = base_url
         self.stylesheet_name = stylesheet_name
         self.stylesheets_dir = stylesheets_dir or STYLESHEETS_DIR
+        self.fonts_dir = fonts_dir or FONTS_DIR
 
     def transform(self, sip_path: Path) -> SIPManifest:
         """Transform HTML files in a SIP to PDF.
@@ -72,6 +79,8 @@ class PDFTransformer(SIPTransformer):
         )
 
         css = self._load_stylesheet(sip_path)
+        font_config = FontConfiguration()
+        emoji_css = self._load_emoji_font_css(font_config)
 
         for article in sip_manifest.articles:
             if not article.html_path:
@@ -79,7 +88,7 @@ class PDFTransformer(SIPTransformer):
                 continue
 
             try:
-                self._transform_article(sip_path, article, css)
+                self._transform_article(sip_path, article, css, emoji_css, font_config)
             except Exception as e:
                 logger.error(f"Failed to transform article {article.ceo_id} to PDF: {e}")
                 sip_manifest.validation_errors.append(
@@ -120,13 +129,53 @@ class PDFTransformer(SIPTransformer):
         logger.warning(f"Stylesheet {self.stylesheet_name} not found")
         return None
 
-    def _transform_article(self, sip_path: Path, article, css: CSS | None) -> None:
+    def _load_emoji_font_css(self, font_config: FontConfiguration) -> CSS | None:
+        """Declare the bundled Noto Color Emoji font for PDF rendering.
+
+        Emoji would otherwise render with whatever emoji font the host has
+        (Apple Color Emoji on macOS, none on most Linux machines), so the same
+        article would produce different PDFs on different machines.  The font
+        is referenced from ``resources/fonts`` and deliberately not copied into
+        SIPs.  The stylesheet's ``font-family`` stack names it.
+
+        Args:
+            font_config: WeasyPrint font configuration; must be the same object
+                passed to ``write_pdf`` or the ``@font-face`` is not registered
+
+        Returns:
+            WeasyPrint CSS object, or None if the font file is missing
+        """
+        font_path = self.fonts_dir / EMOJI_FONT_FILE
+        if not font_path.exists():
+            logger.warning(
+                f"Emoji font {font_path} not found; emoji will use a system font"
+            )
+            return None
+
+        return CSS(
+            string=(
+                f'@font-face {{ font-family: "{EMOJI_FONT_FAMILY}"; '
+                f'src: url("{font_path.resolve().as_uri()}"); }}'
+            ),
+            font_config=font_config,
+        )
+
+    def _transform_article(
+        self,
+        sip_path: Path,
+        article,
+        css: CSS | None,
+        emoji_css: CSS | None = None,
+        font_config: FontConfiguration | None = None,
+    ) -> None:
         """Transform a single article from HTML to PDF.
 
         Args:
             sip_path: Path to the SIP directory
             article: SIPArticle to transform
             css: WeasyPrint CSS object for styling
+            emoji_css: WeasyPrint CSS object declaring the bundled emoji font
+            font_config: Font configuration shared with ``emoji_css``
         """
         ceo_id = article.ceo_id
         article_dir = sip_path / "articles" / ceo_id
@@ -137,8 +186,8 @@ class PDFTransformer(SIPTransformer):
 
         html_doc = HTML(filename=str(html_path), base_url=base_url)
 
-        stylesheets = [css] if css else None
-        html_doc.write_pdf(str(pdf_path), stylesheets=stylesheets)
+        stylesheets = [sheet for sheet in (css, emoji_css) if sheet] or None
+        html_doc.write_pdf(str(pdf_path), stylesheets=stylesheets, font_config=font_config)
 
         logger.debug(f"Generated PDF for article {ceo_id}")
 

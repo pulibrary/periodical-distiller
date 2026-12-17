@@ -200,9 +200,7 @@ class HTMLTransformer(PIPTransformer):
         # processed first (it renders above the body) so numbering stays
         # sequential across the whole article.
         abstract, abstract_footnotes = extract_footnotes(ceo_item.abstract or "")
-        content, content_footnotes = extract_footnotes(
-            content, start=len(abstract_footnotes) + 1
-        )
+        content, content_footnotes = extract_footnotes(content, start=len(abstract_footnotes) + 1)
         footnotes = abstract_footnotes + content_footnotes
 
         featured_image_path = self._find_featured_image_path(ceo_item, pip_article.media)
@@ -407,9 +405,7 @@ class HTMLTransformer(PIPTransformer):
 
             label = "Instagram post not captured"
             label_html = (
-                f'<a href="{escape(permalink, quote=True)}">{label}</a>'
-                if parts.netloc
-                else label
+                f'<a href="{escape(permalink, quote=True)}">{label}</a>' if parts.netloc else label
             )
             credit_html = f'<p class="credit">{escape(credit)}</p>' if credit else ""
             replacement = parse_fragment(

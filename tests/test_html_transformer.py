@@ -883,7 +883,7 @@ class TestExtractFootnotes:
     def test_multiple_external_links_numbered_sequentially(self):
         """Multiple external links get sequential markers in document order."""
         html = (
-            "<p>First <a href=\"https://a.example/\">a</a> and "
+            '<p>First <a href="https://a.example/">a</a> and '
             'second <a href="https://b.example/">b</a>.</p>'
         )
         result, footnotes = extract_footnotes(html)
@@ -940,8 +940,7 @@ class TestExtractFootnotes:
         )
         result, footnotes = extract_footnotes(html)
         assert result == (
-            '<p><a href="https://www.dailyprincetonian.com/x">internal</a> and '
-            "external[1].</p>"
+            '<p><a href="https://www.dailyprincetonian.com/x">internal</a> and external[1].</p>'
         )
         assert footnotes == ["https://external.example/"]
 
@@ -1013,9 +1012,7 @@ def sample_pip_with_links(tmp_path):
 class TestHTMLTransformerFootnotes:
     """Tests for footnote conversion during full article transformation."""
 
-    def test_transform_converts_external_links_to_footnotes(
-        self, sample_pip_with_links, tmp_path
-    ):
+    def test_transform_converts_external_links_to_footnotes(self, sample_pip_with_links, tmp_path):
         """transform() converts external links to inline markers + endnotes."""
         sip_dir = tmp_path / "sips" / "2026-06-01"
 
@@ -1027,7 +1024,7 @@ class TestHTMLTransformerFootnotes:
 
         assert "here[1]" in content
         assert 'href="https://facilities.princeton.edu/"' not in content
-        assert '<li>https://facilities.princeton.edu/</li>' in content
+        assert "<li>https://facilities.princeton.edu/</li>" in content
         assert 'class="footnotes"' in content
 
     def test_transform_leaves_internal_links_as_anchors(self, sample_pip_with_links, tmp_path):

@@ -147,9 +147,7 @@ class PDFTransformer(SIPTransformer):
         """
         font_path = self.fonts_dir / EMOJI_FONT_FILE
         if not font_path.exists():
-            logger.warning(
-                f"Emoji font {font_path} not found; emoji will use a system font"
-            )
+            logger.warning(f"Emoji font {font_path} not found; emoji will use a system font")
             return None
 
         return CSS(

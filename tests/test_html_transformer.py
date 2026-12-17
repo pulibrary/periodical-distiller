@@ -1041,3 +1041,55 @@ class TestHTMLTransformerFootnotes:
         content = html_path.read_text()
 
         assert 'href="https://www.dailyprincetonian.com/section/news"' in content
+
+
+INSTAGRAM_EMBED = (
+    '<figure><div class="embed-code">'
+    '<blockquote class="instagram-media" '
+    'data-instgrm-permalink="https://www.instagram.com/reel/ABC123/'
+    '?utm_source=ig_embed&amp;utm_campaign=loading" style="padding:0;">'
+    '<div style="padding:16px;"><div style="padding: 19% 0;"></div>'
+    '<div>View this post on Instagram</div><div style="padding: 12.5% 0;"></div>'
+    '<p><a href="https://www.instagram.com/princetonathletics/">'
+    "A post shared by Princeton Athletics (@princetonathletics)</a></p>"
+    "</div></blockquote></div></figure>"
+)
+
+
+class TestHTMLTransformerInstagramEmbeds:
+    """Tests for Instagram embed replacement."""
+
+    def test_replaces_embed_with_compact_placeholder(self):
+        content = f"<p>Before</p>{INSTAGRAM_EMBED}<p>After</p>"
+
+        result = HTMLTransformer()._replace_instagram_embeds(content)
+
+        assert "instagram-media" not in result
+        assert "padding: 19%" not in result
+        assert "<figure" not in result
+        assert 'class="embed-placeholder"' in result
+        assert "Instagram post not captured" in result
+        assert "A post shared by Princeton Athletics (@princetonathletics)" in result
+        assert result.startswith("<p>Before</p>") and result.endswith("<p>After</p>")
+
+    def test_permalink_has_tracking_query_stripped(self):
+        result = HTMLTransformer()._replace_instagram_embeds(INSTAGRAM_EMBED)
+
+        assert 'href="https://www.instagram.com/reel/ABC123/"' in result
+        assert "utm_" not in result
+
+    def test_placeholder_link_becomes_single_endnote(self):
+        replaced = HTMLTransformer()._replace_instagram_embeds(INSTAGRAM_EMBED)
+
+        html, urls = extract_footnotes(replaced)
+
+        assert urls == ["https://www.instagram.com/reel/ABC123/"]
+        assert "Instagram post not captured[1]" in html
+
+    def test_content_without_instagram_is_unchanged(self):
+        content = "<p>Plain <a href='https://example.com'>text</a></p>"
+
+        assert HTMLTransformer()._replace_instagram_embeds(content) == content
+
+    def test_empty_content(self):
+        assert HTMLTransformer()._replace_instagram_embeds("") == ""
